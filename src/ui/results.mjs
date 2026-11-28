@@ -16,7 +16,7 @@ export function supportBadge(report) {
 const formatNullable = (value, suffix = "") => value === null || value === undefined ? "—" : num(value) + suffix;
 const tableCell = value => '<td class="num">' + num(value) + "</td>";
 
-export function resultHero(report) {
+export function resultHero(report, { showSkillHit = false } = {}) {
   if (!report.op || !report.normal) return '<section class="card empty">' + html(report.messages.join("；")) + "</section>";
   const { op, ctx, normal, skill } = report;
   const cards = [
@@ -27,7 +27,9 @@ export function resultHero(report) {
   const info = [
     ["攻速／普攻间隔", formatNullable(normal.aspd) + " / " +
       (hasAttackCadence(normal.frame) ? formatNullable(normal.frame.timing.frames, " 帧") : "—")],
-    ["普攻单次伤害", formatNullable(normal.hit)], ["单次技能总伤害", formatNullable(skill?.damage)],
+    ["普攻单次伤害", formatNullable(normal.hit)],
+    ...(showSkillHit ? [["技能期间单次伤害", formatNullable(skill?.hit)]] : []),
+    ["单次技能总伤害", formatNullable(skill?.damage)],
     [num(report.seconds) + " 秒累计伤害", formatNullable(report.cumulative)],
   ];
   const targetText = ctx.enemy.targets > 1 ? '<span> · ' + ctx.enemy.targets + '个目标</span>' : "";
@@ -42,7 +44,8 @@ export function resultHero(report) {
   return '<section class="card hero-card">' + top + equipmentBonds + '<div class="kpis">' +
     cards.map(([label, value], i) => '<article class="kpi' + (i === 3 ? " highlight" : "") + '"><span>' +
       html(label) + "</span><b>" + num(value) + "</b></article>").join("") +
-    '</div><div class="metrics">' + info.map(([label, value]) => '<div class="metric"><span>' + html(label) +
+    '</div><div class="metrics' + (showSkillHit ? " with-skill-hit" : "") + '">' +
+    info.map(([label, value]) => '<div class="metric"><span>' + html(label) +
       "</span><b>" + html(value) + "</b></div>").join("") + "</div>" +
     (!report.messages.length ? "" : '<div class="notice">' + html(report.messages[0]) +
       (report.messages.length > 1 ? action("查看计算明细", "tab", "details", "small quiet") : "") + "</div>") + "</section>";
@@ -138,7 +141,7 @@ export function singlePage(db, ui) {
   [report.op?.name, ui.config.state, report.ctx?.source?.name, SUPPORT[report.status], report.normal?.atk, report.normal?.aspd,
     report.normal?.hit, report.normal?.dps, report.skill?.dps, report.skill?.damage, report.cycleDps, report.cumulative, report.multi, report.seconds,
     normalTiming?.frames, normalTiming?.perSecond, skillTiming?.frames, skillTiming?.perSecond]];
-  return { markup: resultHero(report) + chart + table, charts: [["single-plot", result.spec, "single-" + ui.graph]], csv };
+  return { markup: resultHero(report, { showSkillHit: true }) + chart + table, charts: [["single-plot", result.spec, "single-" + ui.graph]], csv };
 }
 
 export function comparisonPage(db, ui) {

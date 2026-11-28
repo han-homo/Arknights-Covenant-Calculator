@@ -139,6 +139,7 @@ input:hover, select:hover { border-color: #577673; }
 .kpi b { display: block; font: 650 clamp(1.15rem,2.4vw,1.92rem)/1.28 ui-monospace, Consolas, monospace; color: var(--text); margin-top: 3px; overflow-wrap: anywhere; font-variant-numeric: tabular-nums; letter-spacing: -.035em; }
 .kpi.highlight b { color: var(--mint); }
 .metrics { display: grid; grid-template-columns: repeat(4,minmax(0,1fr)); margin-top: 12px; background: #11181970; border-radius: 7px; }
+.metrics.with-skill-hit { grid-template-columns: repeat(5,minmax(0,1fr)); }
 .metric { padding: 8px 12px; min-width: 0; }
 .metric:not(:last-child) { border-right: 1px solid var(--line); }
 .metric span { color: var(--muted); font-size: .76rem; display: block; }
@@ -198,7 +199,10 @@ th button[aria-pressed="true"] { color: var(--mint); }
 @media (max-width: 1070px) {
   .bar-inner, .navigation, .shell { width: calc(100% - 38px); }
   .layout { grid-template-columns: 276px minmax(0, 1fr); gap: 13px; }
-  .kpis { grid-template-columns: repeat(2,minmax(0,1fr)); }
+  .kpis, .metrics.with-skill-hit { grid-template-columns: repeat(2,minmax(0,1fr)); }
+  .with-skill-hit .metric:nth-child(even) { border-right: none; }
+  .with-skill-hit .metric:not(:last-child) { border-bottom: 1px solid var(--line); }
+  .with-skill-hit .metric:last-child { grid-column: 1 / -1; }
   .navigation { gap: 12px; }
 }
 @media (max-width: 760px) {

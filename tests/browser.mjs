@@ -118,6 +118,15 @@ try {
   assert.equal(await client.evaluate("document.querySelectorAll('canvas').length"), 1);
   assert.ok(await client.evaluate('document.querySelector(\'[data-path="config.operator"]\').querySelectorAll(\'optgroup[label^="自选候选"] option\').length > 10'));
   assert.ok((await readText(".metrics")).includes("22 帧"));
+  const readSkillHit = () => client.evaluate(`[...document.querySelectorAll(".metrics .metric")]
+    .find(item => item.querySelector("span")?.textContent === "技能期间单次伤害").querySelector("b").textContent`);
+  const summarySkillHit = () => readText("#output table tbody tr:nth-child(2) td:nth-child(2)");
+  assert.equal(await readSkillHit(), "1,877.4");
+  assert.equal(await readSkillHit(), await summarySkillHit());
+  await field("config.skill", "none");
+  assert.equal(await readSkillHit(), "—");
+  await field("config.skill", "default");
+  assert.equal(await readSkillHit(), "1,877.4");
   const normalDps = () => client.evaluate('document.querySelectorAll(".kpi b")[1].textContent');
   assert.equal(await normalDps(), "773.18");
   await field("config.normalFrames", 24);
@@ -306,9 +315,14 @@ try {
     }
   }
   await field("config.operator", "char_4211_snhunt");
+  const instantSkillHit = await readSkillHit();
+  assert.ok(Number(instantSkillHit.replace(/,/g, "")) > 0);
+  assert.equal(instantSkillHit, await summarySkillHit());
   await field("config.skillFrames", 30);
   await poll(async () => Number((await readKpi(2)).replace(/,/g, "")) > 0, "measured instant skill window");
+  assert.equal(await readSkillHit(), instantSkillHit);
   await field("config.skillFrames", 0);
+  console.log("PASS skill hit for multi-hit, instant and no-skill cases");
   await field("config.operator", "char_4226_veen");
   await click('[data-set="env.analysisMode"][data-value="timeline"]');
   await field("env.assumptions.seconds", 160);
@@ -351,6 +365,7 @@ try {
   await client.call("Emulation.setDeviceMetricsOverride", { width: 390, height: 900, deviceScaleFactor: 1, mobile: true });
   await click('[data-set="graph"][data-value="bondDps"]');
   assert.ok(await client.evaluate("document.documentElement.scrollWidth <= window.innerWidth + 1"));
+  assert.equal(await readSkillHit(), await summarySkillHit());
   await capture("mobile.png");
   assert.deepEqual(errors, []);
   assert.deepEqual(requests.filter(url => /^https?:/.test(url)), []);
