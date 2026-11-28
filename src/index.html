@@ -1,0 +1,69 @@
+<!doctype html>
+<html lang="zh-Hans">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="dark">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; connect-src 'none'; base-uri 'none'; form-action 'none'">
+<meta name="description" content="《明日方舟》卫戍协议·规程序列Ⅰ离线伤害计算器。配置干员、盟约、装备和敌人，比较理论输出及时间轴。">
+<title>卫戍协议 · 规程伤害计算器</title>
+<style>
+/* INLINE_STYLE */
+</style>
+</head>
+<body>
+<header class="bar">
+  <div class="bar-inner">
+    <div class="brand">
+      <span class="brand-mark" aria-hidden="true">
+        <svg viewBox="0 0 40 40" width="30" height="30" fill="none">
+          <path stroke="currentColor" stroke-width="1.5" d="m20 4 13 7.5v17L20 36 7 28.5v-17L20 4Z"/>
+          <path stroke="currentColor" stroke-width="1.5" d="m7 11.5 13 7.6 13-7.6M20 19v17m-7-20.9v7.5l7 4.1 7-4.1v-7.5M20 4v7.4m0 .1 7 4m-7-4-7 4"/>
+          <circle cx="20" cy="19" r="2" fill="currentColor"/>
+        </svg>
+      </span>
+      <div><strong>卫戍协议<span> · </span>规程</strong><span class="brand-caption">伤害与 DPS 工作台</span></div>
+    </div>
+    <div class="bar-actions">
+      <span class="season-pill"><i></i> 序列Ⅰ <span>V3_1</span></span>
+      <button id="save" class="button quiet" type="button" data-action="save" title="保存配置"><span data-icon="save"></span><span class="action-text">保存</span></button>
+      <details class="dropdown">
+        <summary class="button quiet" title="导入配置或结果"><span data-icon="import"></span><span class="action-text">导入</span></summary>
+        <div class="dropdown-content">
+          <button data-action="import-config" type="button">配置 JSON</button>
+          <button data-action="import-csv" type="button">历史结果 CSV</button>
+        </div>
+      </details>
+      <details class="dropdown">
+        <summary class="button export-button"><span data-icon="export"></span><span>导出</span><span data-icon="chevron"></span></summary>
+        <div class="dropdown-content">
+          <button data-action="export-config" type="button">配置 JSON</button>
+          <button data-action="export-csv" type="button">当前结果 CSV</button>
+        </div>
+      </details>
+    </div>
+  </div>
+  <nav id="navigation" class="navigation" aria-label="计算器页面"></nav>
+</header>
+<main class="shell">
+  <div class="page-heading" id="heading"></div>
+  <div id="workspace"></div>
+</main>
+<footer class="footer shell">
+  <span>卫戍协议·规程 · 非官方数值分析工具</span>
+  <span>数据采集 2026-11-28 · 离线运行</span>
+</footer>
+<input type="file" id="config-file" accept=".json,application/json" hidden>
+<input type="file" id="data-file" accept=".json,application/json" hidden>
+<input type="file" id="csv-file" accept=".csv,text/csv" hidden>
+<div id="toast" role="status" aria-live="polite"></div>
+<noscript>请在浏览器中启用 JavaScript，以运行离线计算器。</noscript>
+<script type="application/json" id="season-data">/* INLINE_DATA */</script>
+<script>
+(() => {
+"use strict";
+/* INLINE_SCRIPT */
+})();
+</script>
+</body>
+</html>

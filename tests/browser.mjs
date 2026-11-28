@@ -1,0 +1,305 @@
+import assert from "node:assert/strict";
+import { spawn } from "node:child_process";
+import { access, mkdir, mkdtemp, readFile, writeFile, readdir } from "node:fs/promises";
+import { join, resolve } from "node:path";
+import { fileURLToPath, pathToFileURL } from "node:url";
+import { setTimeout as pause } from "node:timers/promises";
+
+const root = fileURLToPath(new URL("../", import.meta.url));
+const artifacts = resolve(root, ".cache", "qa");
+await mkdir(artifacts, { recursive: true });
+const profile = await mkdtemp(join(artifacts, "edge-"));
+const downloads = join(profile, "downloads");
+await mkdir(downloads);
+const browser = process.env.BROWSER_EXE || "C:\\Program Files (x86)\\Microsoft\\Edge\\Application\\msedge.exe";
+await access(browser);
+const child = spawn(browser, ["--headless=new", "--no-first-run", "--disable-background-networking",
+  "--disable-component-update", "--disable-extensions", "--disable-sync", "--no-default-browser-check",
+  "--remote-debugging-port=0", "--user-data-dir=" + profile, "about:blank"], { windowsHide: true, stdio: "ignore" });
+
+async function poll(probe, description, attempts = 160) {
+  for (let i = 0; i < attempts; i++) {
+    try {
+      const value = await probe();
+      if (value) return value;
+    } catch { /* The browser and DOM initialize asynchronously. */ }
+    await pause(60);
+  }
+  throw new Error("Timed out while checking " + description);
+}
+
+class DevTools {
+  constructor(url) {
+    this.pending = new Map();
+    this.events = new Map();
+    this.sequence = 0;
+    this.ws = new WebSocket(url);
+    this.ready = new Promise((resolve, reject) => {
+      this.ws.addEventListener("open", resolve, { once: true });
+      this.ws.addEventListener("error", reject, { once: true });
+    });
+    this.ws.addEventListener("message", ({ data }) => {
+      const message = JSON.parse(data);
+      if (message.id) {
+        const waiting = this.pending.get(message.id);
+        if (waiting) {
+          this.pending.delete(message.id);
+          clearTimeout(waiting.timer);
+          if (message.error) waiting.reject(new Error(message.error.message));
+          else waiting.resolve(message.result);
+        }
+      } else {
+        for (const callback of this.events.get(message.method) ?? []) callback(message.params);
+      }
+    });
+  }
+  on(type, callback) {
+    this.events.set(type, [...this.events.get(type) ?? [], callback]);
+  }
+  async call(method, params = {}) {
+    await this.ready;
+    const id = ++this.sequence;
+    const response = new Promise((resolve, reject) => {
+      const timer = setTimeout(() => {
+        this.pending.delete(id);
+        reject(new Error(method + " timed out"));
+      }, 15000);
+      this.pending.set(id, { resolve, reject, timer });
+    });
+    this.ws.send(JSON.stringify({ id, method, params }));
+    return response;
+  }
+  async evaluate(expression) {
+    const r = await this.call("Runtime.evaluate", { expression, awaitPromise: true, returnByValue: true });
+    if (r.exceptionDetails) throw new Error(r.exceptionDetails.exception?.description ?? r.exceptionDetails.text);
+    return r.result.value;
+  }
+  close() { this.ws.close(); }
+}
+
+let client;
+const requests = [];
+const errors = [];
+try {
+  const port = await poll(async () => (await readFile(join(profile, "DevToolsActivePort"), "utf8")).split(/\s+/)[0], "Edge startup");
+  const page = await poll(async () => (await (await fetch("http://127.0.0.1:" + port + "/json/list")).json()).find(d => d.type === "page"), "DevTools connection");
+  client = new DevTools(page.webSocketDebuggerUrl);
+  client.on("Network.requestWillBeSent", entry => requests.push(entry.request.url));
+  client.on("Runtime.exceptionThrown", entry => errors.push(entry.exceptionDetails.exception?.description || entry.exceptionDetails.text));
+  client.on("Runtime.consoleAPICalled", entry => {
+    if (entry.type === "error") errors.push(entry.args.map(arg => arg.description ?? arg.value).join(" "));
+  });
+  for (const method of ["Page.enable", "Runtime.enable", "Network.enable", "DOM.enable"]) await client.call(method);
+  await client.call("Page.setDownloadBehavior", { behavior: "allow", downloadPath: downloads });
+  await client.call("Network.emulateNetworkConditions", { offline: true, latency: 0, downloadThroughput: 0, uploadThroughput: 0 });
+  await client.call("Emulation.setDeviceMetricsOverride", { width: 1440, height: 1000, deviceScaleFactor: 1, mobile: false });
+  const location = pathToFileURL(join(root, "dist", "index.html")).href;
+  const navigate = async () => {
+    await client.call("Page.navigate", { url: location });
+    await poll(() => client.evaluate('document.querySelectorAll(".kpi").length > 0'), "offline KPI render");
+  };
+  const query = selector => "document.querySelector(" + JSON.stringify(selector) + ")";
+  const click = selector => client.evaluate(query(selector) + ".click()");
+  const readText = selector => client.evaluate(query(selector) + ".textContent");
+  const valueOf = selector => client.evaluate(query(selector) + ".value");
+  const field = (path, next) => client.evaluate(
+    "(()=>{const e=" + query('[data-path="' + path + '"]') + "; e.value=" + JSON.stringify(next) +
+    '; e.dispatchEvent(new Event(e.tagName==="SELECT"?"change":"input",{bubbles:true})); return true;})()');
+  const route = key => click('nav [data-value="' + key + '"]');
+  const capture = async name => {
+    const shot = await client.call("Page.captureScreenshot", { format: "png", fromSurface: true });
+    await writeFile(join(artifacts, name), Buffer.from(shot.data, "base64"));
+  };
+  await navigate();
+  assert.equal(await client.evaluate("location.protocol"), "file:");
+  assert.equal(await client.evaluate("navigator.onLine"), false);
+  assert.equal(await readText(".hero-name"), "灰喉");
+  assert.equal(await readText(".kpi b"), "882");
+  assert.equal(await client.evaluate("document.querySelectorAll('canvas').length"), 1);
+  assert.ok(await client.evaluate('document.querySelector(\'[data-path="config.operator"]\').querySelectorAll(\'optgroup[label^="自选候选"] option\').length > 10'));
+  assert.ok((await readText(".metrics")).includes("22 帧"));
+  const normalDps = () => client.evaluate('document.querySelectorAll(".kpi b")[1].textContent');
+  assert.equal(await normalDps(), "773.18");
+  await field("config.normalFrames", 24);
+  await poll(async () => (await normalDps()) === "708.75", "measured animation cycle");
+  assert.ok((await readText(".metrics")).includes("24 帧"));
+  await route("details");
+  for (const term of ["攻击帧数", "未取整帧", "实测覆盖", "每秒次数"]) assert.ok((await readText("#output")).includes(term));
+  await route("single");
+  await field("config.normalFrames", 0);
+  await poll(async () => (await normalDps()) === "773.18", "return to automatic frame alignment");
+  await capture("desktop.png");
+  console.log("PASS 22-frame baseline, measured override and attack timing details");
+  console.log("PASS desktop file URL with network offline; Graythroat ATK 882 and canvas visible");
+
+  await field("env.bonds.preciShip.permanent", 0);
+  await poll(async () => (await readText(".kpi b")) !== "882", "live covenant edit");
+  const zero = await readText(".kpi b");
+  await field("env.bonds.preciShip.count", 1);
+  await poll(async () => (await readText(".kpi b")) !== zero, "zero layer inactive differs");
+  await field("env.bonds.preciShip.permanent", 75);
+  await field("env.bonds.preciShip.count", 3);
+  await poll(async () => (await readText(".kpi b")) === "882", "restore initial case");
+
+  await client.evaluate('(()=>{const c=document.querySelector("canvas"),r=c.getBoundingClientRect(); c.dispatchEvent(new PointerEvent("pointermove",{clientX:r.left+200,clientY:r.top+90}));})()');
+  assert.ok((await readText(".chart-tooltip")).includes("DPS"));
+  await click(".legend-button");
+  assert.equal(await client.evaluate('document.querySelector(".legend-button").getAttribute("aria-pressed")'), "false");
+  await click('[data-set="graph"][data-value="res"]');
+  assert.equal(await client.evaluate('document.querySelector("canvas").getAttribute("aria-label")'), "法抗—DPS");
+  await click('[data-set="graph"][data-value="time"]');
+  await click('[data-set="env.analysisMode"][data-value="timeline"]');
+  assert.ok((await readText(".hero-title .badge")).includes("估算"));
+  await route("details");
+  assert.ok((await readText("#output")).includes("事件时间轴"));
+  assert.ok((await readText("#output")).includes("逻辑帧"));
+  console.log("PASS layer/person edits, tooltip, legend, resistance and timeline charts, event detail");
+
+  await route("single");
+  await field("config.operator", "char_140_whitew");
+  assert.equal(await readText(".hero-name"), "拉普兰德");
+  await click('[data-set="config.state"][data-value="elite"]');
+  assert.ok((await readText(".hero-label")).includes("精锐"));
+  await field("env.enemyId", "enemy_9013_acstmk:0");
+  assert.equal(await valueOf('[data-path="env.enemy.def"]'), "1000");
+  await click('[data-set="env.bondMode"][data-value="lineup"]');
+  await click('[data-action="add-lineup"]');
+  assert.equal(await client.evaluate('document.querySelectorAll(".config-row").length'), 1);
+  await click('[data-set="env.bondMode"][data-value="manual"]');
+  await field("env.enemyId", "");
+  await field("env.enemy.def", 450);
+  await field("env.enemy.res", 30);
+  await click('[data-set="env.analysisMode"][data-value="static"]');
+  await route("rank");
+  assert.ok(await client.evaluate('document.querySelectorAll("#output tbody tr").length >= 1'));
+  await click('#output [data-set="rank.metric"][data-value="skill"]');
+  assert.equal(await valueOf('[data-path="rank.metric"]'), "skill");
+  await field("rank.profession", "医疗");
+  assert.ok((await readText("#output")).includes("没有可排名"));
+  await field("rank.profession", "狙击");
+  assert.ok(await client.evaluate('document.querySelectorAll("#output tbody tr").length >= 1'));
+  console.log("PASS operator, promotion, boss preset, formation, ranking sort and profession filter");
+
+  await route("compare");
+  assert.equal(await client.evaluate('document.querySelectorAll("#output canvas").length'), 2);
+  await click('[data-path="compare.rows.0.own"]');
+  assert.ok(await client.evaluate('!!document.querySelector(\'[data-path="compare.rows.0.env.enemy.def"]\')'));
+  await field("compare.rows.0.env.enemy.def", 900);
+  await click('[data-set="compare.series"][data-value="dps"]');
+  assert.ok((await readText("#output")).includes("平均 DPS"));
+  await route("equipment");
+  assert.equal(await client.evaluate('document.querySelectorAll("#output tbody tr").length'), 3);
+  await field("loadouts.1.0", "chess_item_6_01_e_a");
+  await field("loadouts.1.1", "chess_item_5_05_e_a");
+  assert.ok((await readText("#output")).includes("天马之耀"));
+  console.log("PASS standalone environment per comparison row, bars, equipment fusion and uplift table");
+
+  await route("data");
+  assert.ok((await readText("#output")).includes("210 / 210"));
+  await field("dataView.group", "bonds");
+  await field("dataView.query", "奥术");
+  await poll(async () => (await readText("#output")).includes("共 1 条"), "data library search");
+  await click('[data-action="export-data-example"]');
+  const dataFile = await poll(async () => (await readdir(downloads)).find(name => name.endsWith("资料样例.json")), "data sample download");
+  const setFile = async (selector, filename) => {
+    const { root: doc } = await client.call("DOM.getDocument");
+    const { nodeId } = await client.call("DOM.querySelector", { nodeId: doc.nodeId, selector });
+    await client.call("DOM.setFileInputFiles", { nodeId, files: [filename] });
+  };
+  await setFile("#data-file", join(downloads, dataFile));
+  await poll(async () => (await readText("#toast")).includes("资料已导入"), "data import");
+  await click('[data-action="reset-data"]');
+  console.log("PASS data coverage, searchable library and validated local data import");
+
+  await route("single");
+  await field("config.normalFrames", 34);
+  await click("#save");
+  assert.ok((await readText("#toast")).includes("本设备"));
+  await click(".export-button");
+  await click('[data-action="export-config"]');
+  const configFile = await poll(async () => (await readdir(downloads)).find(name => name.endsWith("配置.json")), "configuration download");
+  const cfg = JSON.parse(await readFile(join(downloads, configFile), "utf8"));
+  assert.equal(cfg.state.config.operator, "char_140_whitew");
+  assert.equal(cfg.state.config.normalFrames, 34);
+  const preset = { ...cfg, state: { ...cfg.state, tab: "single", config: { ...cfg.state.config,
+    operator: "char_367_swllow", state: "initial", skill: "default", normalFrames: 0 } } };
+  const edited = join(profile, "import.json");
+  await writeFile(edited, JSON.stringify(preset), "utf8");
+  await setFile("#config-file", edited);
+  await poll(async () => (await readText(".hero-name")) === "灰喉", "configuration import");
+  await click(".export-button");
+  await click('[data-action="export-csv"]');
+  const csvFile = await poll(async () => (await readdir(downloads)).find(name => name.endsWith(".csv")), "CSV download");
+  const csv = await readFile(join(downloads, csvFile), "utf8");
+  assert.ok(csv.startsWith("\ufeff") && csv.includes("灰喉"));
+  await setFile("#csv-file", join(downloads, csvFile));
+  await poll(async () => (await readText("#output")).includes("已导入的历史结果"), "CSV results import");
+  await click('[data-action="clear-csv"]');
+  await route("single");
+  await client.call("Page.reload");
+  await poll(async () => (await readText(".hero-name")) === "灰喉", "localStorage after reload");
+  assert.ok(await client.evaluate('localStorage.getItem("regulation-dps-workbench-v1").length > 40'));
+  console.log("PASS configuration JSON export/import, result CSV export, file-origin localStorage reload");
+
+  const focused = [
+    ["char_618_acrbot", "skchr_acrbot_1"], ["char_4133_logos", "skchr_logos_2"],
+    ["diy5.char_1035_wisdel", "skchr_wisdel_3"], ["char_180_amgoat", "skchr_amgoat_3"],
+    ["char_332_archet", "skchr_archet_2"], ["char_4064_mlynar", "skchr_mlynar_2"],
+    ["diy5.char_1050_chen3", "skchr_chen3_3"], ["char_4247_oxi", "skchr_oxi_3"],
+  ];
+  await click('[data-set="config.state"][data-value="elite"]');
+  for (const [operator, skill] of focused) {
+    await field("config.operator", operator);
+    await field("config.skill", skill);
+    await poll(async () => await valueOf('[data-path="config.skill"]') === skill, "priority skill switch " + skill);
+    const metrics = await client.evaluate(`Array.from(document.querySelectorAll(".kpi b"))
+      .slice(2).map(e => Number(e.textContent.replace(/,/g, "")))`);
+    assert.equal(metrics.length, 2);
+    assert.ok(metrics.every(value => Number.isFinite(value) && value > 0), skill + " metrics " + metrics);
+    if (operator === "char_618_acrbot") {
+      assert.ok(await client.evaluate('!!document.querySelector(\'[data-path="config.equipment.5"]\')'));
+    }
+  }
+  const baseWaveDps = await client.evaluate('document.querySelectorAll(".kpi b")[2].textContent');
+  await field("env.assumptions.waveHits", 2);
+  await poll(async () => (await client.evaluate('document.querySelectorAll(".kpi b")[2].textContent')) !== baseWaveDps,
+    "Talulah wave hits live update");
+  await capture("priority-talulah.png");
+  await route("details");
+  const phaseTiming = await client.evaluate(`[...document.querySelectorAll("#output table tbody tr")]
+    .filter(row => ["技能前段", "过载"].includes(row.cells[0]?.textContent) && row.cells[1]?.textContent === "固定节奏")
+    .map(row => row.cells[5]?.textContent)`);
+  assert.deepEqual(phaseTiming, ["80", "60"]);
+  await route("single");
+  await field("config.operator", "diy5.char_1035_wisdel");
+  await field("config.skill", "skchr_wisdel_3");
+  const beforeSummons = await client.evaluate('document.querySelectorAll(".kpi b")[3].textContent');
+  await field("env.assumptions.wisdelSummons", 3);
+  await poll(async () => (await client.evaluate('document.querySelectorAll(".kpi b")[3].textContent')) !== beforeSummons,
+    "summon limit live update");
+  await click('[data-set="env.analysisMode"][data-value="timeline"]');
+  await route("details");
+  assert.ok((await readText("#output")).includes("魂灵之影"));
+  assert.ok((await readText("#output")).includes("计划攻击／波数"));
+  await route("single");
+  await click('[data-set="env.analysisMode"][data-value="static"]');
+  await field("config.operator", "char_367_swllow");
+  await click('[data-set="config.state"][data-value="initial"]');
+  console.log("PASS eight priority operators, six elite equipment slots, live wave/summon settings, and skill detail");
+  await client.call("Emulation.setDeviceMetricsOverride", { width: 390, height: 900, deviceScaleFactor: 1, mobile: true });
+  await click('[data-set="graph"][data-value="bondDps"]');
+  assert.ok(await client.evaluate("document.documentElement.scrollWidth <= window.innerWidth + 1"));
+  await capture("mobile.png");
+  assert.deepEqual(errors, []);
+  assert.deepEqual(requests.filter(url => /^https?:/.test(url)), []);
+  console.log("PASS mobile viewport; no page errors; zero HTTP(S) requests");
+  await writeFile(join(artifacts, "browser-result.json"), JSON.stringify({ offline: true, desktop: [1440, 1000],
+    mobile: [390, 900], priorityOperators: focused.length, externalRequests: 0, pageErrors: errors, fileLoads: requests.filter(u => u.startsWith("file:")).length }, null, 2));
+} finally {
+  if (client) {
+    try { await client.call("Browser.close"); }
+    catch { /* Fall back to the owned browser process. */ }
+    client.close();
+  }
+  if (!child.killed) child.kill();
+}

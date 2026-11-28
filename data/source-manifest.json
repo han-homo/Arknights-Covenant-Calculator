@@ -1,0 +1,34 @@
+{
+  "activity_table.json": {
+    "bytes": 8682157,
+    "sha256": "01c55be2b78300f6806c88eae7d87f4920339167cc338b6a740bd6707af47061"
+  },
+  "battle_equip_table.json": {
+    "bytes": 2723494,
+    "sha256": "1484bb4d0ca2665c39456437592b3cd85e086c1979dd4f7d0f712b64e2536517"
+  },
+  "char_patch_table.json": {
+    "bytes": 23450,
+    "sha256": "f2f0d1689dc30f71bc32c8335dbe647613b1d22599f4bb4e72718a44041f7ad5"
+  },
+  "character_table.json": {
+    "bytes": 8238264,
+    "sha256": "0349615d87b40bc6c2e995b18ace08f15fd3446e8279af45f64001570bf54537"
+  },
+  "enemy_database.json": {
+    "bytes": 6890009,
+    "sha256": "d499651643c8cec5444dad5908a2fc3c7fc7718d22d8ab321d087f0fea1f9df5"
+  },
+  "record.html": {
+    "bytes": 2510907,
+    "sha256": "711b93440fe478c81f23754a74295deb663460991aa8f8c9c3c4da680304635d"
+  },
+  "skill_table.json": {
+    "bytes": 7344148,
+    "sha256": "10a439879c0028eecbdfd7406eb59343510640686d9bd0cf251a230b17cfac98"
+  },
+  "uniequip_table.json": {
+    "bytes": 2646936,
+    "sha256": "2863d089ade2b0a7b37017b8bc98a2af67f291dcb36069e36b6b15f7ce5b4cdb"
+  }
+}

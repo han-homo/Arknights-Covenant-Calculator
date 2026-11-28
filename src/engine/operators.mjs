@@ -1,0 +1,364 @@
+import { attribute, attackTiming, modifier, damagePacket, normalizeAssumptions, normalizeEnemy, integerInput, numberInput, FORMULAS, TERMS, EVENT, EPSILON, bound } from "./rules.mjs";
+import { associatedBonds, equippedOperator, resolveBonds, SEASON_RECORD, seasonModifiers } from "./season.mjs";
+import { basicProfile, skillProfile, canModelModule } from "./profiles.mjs";
+import { priorityEffects, priorityModules, priorityPackets } from "./priority.mjs";
+
+const rawModifierKeys = { ATK: "atk", DEF: "def", MAX_HP: "hp", MAGIC_RESISTANCE: "res",
+  ATTACK_SPEED: "aspd", BASE_ATTACK_TIME: "interval", SP_RECOVERY_PER_SEC: "sp", BLOCK_CNT: "block" };
+const moduleKeys = { atk: "atk", def: "def", max_hp: "hp", magic_resistance: "res",
+  attack_speed: "aspd", base_attack_time: "interval", sp_recovery_per_sec: "sp", block_cnt: "block" };
+const rawStage = { ADDITION: "add", ADDTION: "add", MULTIPLIER: "rate", FINAL_ADDITION: "finalAdd", FINAL_SCALER: "scale" };
+const attackThresholdNotes = {
+  sargonShip: "其他干员的技能触发通过队友预设次数表示",
+  egirShip: "吞噬按手动填写的目标基础攻击力结算，未运行站位与复活模型",
+  siracusaShip: "叙拉古 6 人的随机异常与范围真伤联动仍待验证",
+  lethaniaShip: "莱塔尼亚召唤物在时间轴里可按固定接敌距离估算",
+  kjeragShip: "雪山巨人的切换和独立输出仍待验证",
+};
+const dynamicEquipmentIds = new Set(["trap_1131_acarm131", "trap_1155_acarm155", "trap_1040_acarm040",
+  "trap_1132_acarm132", "trap_1149_acarm149", "trap_1151_acarm151", "trap_1062_acarm062",
+  "trap_1140_acarm140", "trap_1068_acarm068", "trap_1158_acarm158", "trap_1125_acarm125", "trap_1154_acarm154"]);
+const extraStrategies = new Set(["band_amiya", "band_weakness", "band_ioleta", "band_qalaisa",
+  "band_sargon", "band_kazimier", "band_siracusa", "band_price", "band_rich", "band_lmlee", "band_jesica",
+  "band_cannot", "band_fund", "band_mlynar", "band_kjerag", "band_harold", "band_pepe"]);
+
+export function stateSkill(opState, id) {
+  if (id === "none") return null;
+  if (id && id !== "default") return opState.skills.find(skill => skill.id === id) ?? null;
+  return opState.skills.find(skill => skill.index === opState.defaultSkill) ?? null;
+}
+
+export function prepareCombat(db, config, env) {
+  const op = db.operators.find(entry => entry.id === config.operator);
+  const stateKey = config.state === "elite" ? "elite" : "initial";
+  const state = op?.states[stateKey];
+  if (!state || !["atk", "hp", "def", "res", "interval", "aspd", "sp", "block"].every(key => Number.isFinite(state.panel?.[key])) ||
+      state.panel.interval <= 0) return { error: "缺少本状态的有效赛季面板", op };
+  const source = stateSkill(state, config.skill);
+  const skill = skillProfile(source);
+  const armorId = config.module === "none" ? null : config.module && config.module !== "default" ?
+    config.module : state.moduleLevel > 0 ? state.module : null;
+  const armor = state.phase >= 2 && armorId ? op.modules.find(item => item.id === armorId) : null;
+  const gearRank = integerInput(config.moduleRank, state.moduleLevel || 1, 1, 3);
+  const modulePhase = armor?.levels.find(item => item.level === gearRank);
+  const equipment = equippedOperator(op, stateKey, config.equipment ?? [], db);
+  const bondIds = associatedBonds(state, equipment);
+  const bonds = resolveBonds(db, env, { op, stateKey, bondIds });
+  const enemy = normalizeEnemy(env.enemy);
+  const enemyRecord = env.enemyId ? db.enemies.find(record => record.id === env.enemyId) : null;
+  if (enemy.ordinaryHp === null && enemyRecord?.scope === "season-boss-base")
+    enemy.ordinaryHp = enemyRecord.panel.hp ?? 0;
+  const assumptions = normalizeAssumptions(env.assumptions);
+  const talentRank = integerInput(config.potential, 0, 0, op.potentials.length);
+  const talents = state.talents.map((candidates, slot) => {
+    const talent = candidates.filter(item => (item.potential ?? 0) <= talentRank).at(-1);
+    const upgrade = priorityModules.has(armor?.id) && modulePhase?.effects.filter(item =>
+      item.slot === slot && item.name && (item.potential ?? 0) <= talentRank).at(-1);
+    return talent && upgrade ? { ...talent, ...upgrade, name: talent.name, params: { ...talent.params, ...upgrade.params } } : talent;
+  }).filter(Boolean);
+  const moduleBase = Object.assign({}, ...(modulePhase?.effects ?? [])
+    .filter(item => item.slot == null || item.slot === -1).map(item => item.params));
+  const panel = { ...state.panel };
+  const rawMods = [];
+  const raw = (key, stage, value, name, url) => {
+    if (!key || !stage || !Number.isFinite(value) || value === 0) return;
+    rawMods.push(modifier(key, stage, value, name, url));
+  };
+  const trust = numberInput(config.trust, 0, 0, 100);
+  for (const [key, value] of Object.entries(op.trust)) raw(key, "add", value * trust / 100, "信赖加成", op.source);
+  for (const rank of op.potentials.slice(0, talentRank)) {
+    for (const item of rank.params?.attributeModifiers ?? []) {
+      raw(rawModifierKeys[item.attributeType], rawStage[item.formulaItem], item.value, "潜能", op.source);
+    }
+  }
+  for (const [key, value] of Object.entries(modulePhase?.stats ?? {})) raw(moduleKeys[key], "add", value, armor.name, armor.source);
+  const cultivate = db.cultivation[integerInput(config.cultivate, 0, 0, db.cultivation.length - 1)];
+  for (const [key, value] of Object.entries({ atk: cultivate?.atk, hp: cultivate?.hp, def: cultivate?.defense })) {
+    raw(key, "rate", value, "实际持有养成", SEASON_RECORD);
+  }
+  const profile = basicProfile(op);
+  const measuredFrames = {
+    normal: integerInput(config.normalFrames, 0, 0, 3600),
+    skill: integerInput(config.skillFrames, 0, 0, 3600),
+  };
+  const messages = [...bonds.warnings];
+  if (!profile.reviewed && profile.mode === "attack") messages.push("普攻为分支基线，专属天赋或额外触发未校验");
+  if (profile.mode === "complex") messages.push("该分支需独立建模，目前保留面板和技能资料");
+  if (op.candidate) messages.push("自选候选按阵营与槽位推导，需要在游戏中确认持有、盟约和模组");
+  if (armorId && !modulePhase) messages.push("所选模组或等级缺少可用数据");
+  if (!canModelModule(armor, gearRank)) messages.push("所选模组仅计入面板属性，专属效果尚未校验");
+  if (gearRank !== state.moduleLevel && armor) messages.push("理论配置 · 模组等级与赛季预设不同");
+  if (trust > 0 || talentRank > 0) messages.push("理论配置 · 额外信赖或潜能");
+  if (assumptions.defDown || assumptions.resDown || assumptions.defDownRate || assumptions.resDownRate ||
+      assumptions.atkFlat || assumptions.atkRate || assumptions.atkFinalAdd || assumptions.atkFactor !== 1 ||
+      assumptions.aspdAdd || assumptions.damageFactor !== 1 || assumptions.speedScale !== 1) messages.push("已应用用户指定的修饰");
+  if (enemyRecord?.scope === "template-base") {
+    messages.push("敌人使用图鉴基础面板，实战词缀和关卡修正由用户配置");
+  }
+  if (enemy.boss) messages.push("领袖使用当前选定抗性，阶段减伤、护盾与相性需另行指定");
+  if (skill.assumed) messages.push(skill.assumed);
+  if (measuredFrames.normal || measuredFrames.skill) messages.push("当前配置使用填写的实测攻击循环帧");
+  if (profile.code === "archet" && source?.recovery === "INCREASE_WHEN_ATTACK")
+    messages.push("静态充能合计攻击回复和兰登战术平均回复，时间轴按天赋实际间隔处理");
+  if (profile.code === "wisdel")
+    messages.push("投掷手按配置目标处于同一溅射范围估算，召唤物上限由战斗参数指定");
+  if (profile.code === "oxi") messages.push("持续接敌为基准；时间轴逐步结算怒火与灼燃，足迹地块另计");
+  if (profile.code === "logos" && (enemy.targets > 1 || armor?.id === "uniequip_002_logos"))
+    messages.push("语汇演化采用范围内等概率目标，凋亡联动在时间轴按损伤状态结算");
+  if (profile.code === "mlynar" && assumptions.incomingEvery > 0)
+    messages.push("玛恩纳的静态值只计主动攻击，受击反伤由时间轴处理");
+  if (source?.id === "skchr_chen3_3" && enemyRecord?.scope === "season-boss-base")
+    messages.push("剑气采用图鉴常规血量或所填覆盖值，领袖的活动血池单独用于击倒模拟");
+  if (profile.code === "pallas" && source?.id === "skchr_pallas_3") messages.push("帕拉斯按身前无受益干员且血量满足天赋估算");
+  if (assumptions.covenantSummons && bonds.view.lethaniaShip?.active) messages.push("乐部及小节按战场有空位和始终可接敌估算");
+  if (bonds.view.arcaneShip?.active && bonds.view.arcaneShip.phaseCount >= 3) messages.push("奥术的叠减抗与命中次数随时间变化");
+  for (const bond of Object.values(bonds.view)) {
+    if (!bond.active || !bondIds.has(bond.id) || !attackThresholdNotes[bond.id]) continue;
+    if (bond.phaseCount >= 6 || bond.id === "egirShip" || bond.id === "sargonShip") messages.push(attackThresholdNotes[bond.id]);
+  }
+  if (equipment.some(item => dynamicEquipmentIds.has(item.trapId))) messages.push("装备的概率或叠层效果按所选战斗假设结算");
+  if (env.strategy && !extraStrategies.has(env.strategy)) messages.push("所选策略仅登记规则，战前或场地效果需反映在输入中");
+  if (!source && config.skill !== "none") messages.push("该状态没有可用的所选技能");
+  const ranked = profile.reviewed && !op.userImported && !messages.length;
+  return {
+    db, config, env, op, stateKey, state, source, skill, armor, modulePhase, moduleBase, equipment,
+    talents, panel, rawMods, bondIds, bonds, enemy, assumptions, profile, measuredFrames, messages, ranked,
+  };
+}
+
+export function combatRuntime(data = {}) {
+  return {
+    casts: 0, attacks: 0, kills: 0, skillKills: 0, deployments: 1, resHits: 0,
+    offAt: 0, activeUntil: 0, takenDamage: false, sargonUntil: -1, sargonStacks: 0, kazUntil: -1,
+    bondDelta: {}, traitCounters: {}, ...data,
+  };
+}
+
+function addTalentModifiers(ctx, fx, model, mod) {
+  const { code } = ctx.profile;
+  const [one, two] = ctx.talents.map(t => t.params);
+  const p = one ?? {};
+  const q = two ?? {};
+  const time = Math.max(0, ctx.time - ctx.assumptions.deployAt);
+  const attackCrit = (prob, scale) => {
+    if (prob > 0 && scale > 0) fx.crit.push({ prob, scale, label: ctx.talents[0]?.name ?? "天赋" });
+  };
+  const talent = (key, stage, value, index = 0) => mod(key, stage, value, ctx.talents[index]?.name || "天赋", ctx.op.source);
+  const poison = (key, duration, fixed, poisonScale = 1) => {
+    if (fixed) fx.dots.push({ key, label: ctx.talents[0]?.name ?? "持续法伤", every: 1,
+      duration, cap: 1, fixed: fixed * poisonScale, noSource: true, keepSnapshot: true });
+  };
+  switch (code) {
+    case "ghost": talent("hp", "rate", p.max_hp); break;
+    case "frncat": fx.extraHit = p.prob; break;
+    case "swllow": talent("aspd", "add", p.attack_speed); attackCrit(p.prob, p.atk_scale); break;
+    case "bison": talent("def", "add", p.def); break;
+    case "leto": if (ctx.skillActive) talent("aspd", "add", p.attack_speed); break;
+    case "meteo": if (p.prob) fx.crit.push({ prob: p.prob, atkRate: p.atk, label: ctx.talents[0].name }); break;
+    case "bluep": poison("bluep", p.duration, p.poison_damage, model.poisonScale); break;
+    case "bubble": break;
+    case "snakek": talent("def", "rate", p.def); break;
+    case "astesi": talent("aspd", "add", Math.min(p.max_stack_cnt, Math.floor(time / p.interval)) * p.attack_speed); break;
+    case "glassb": talent("aspd", "add", p.attack_speed); talent("def", "scale", p.def); break;
+    case "sidero": if (ctx.rt.kills >= p.times) talent("aspd", "add", p.attack_speed); break;
+    case "yak": talent("res", "add", p.magic_resistance); break;
+    case "skadi": talent("atk", "rate", p.atk); break;
+    case "buildr": if (time >= p.interval) talent("hp", "rate", p.max_hp); break;
+    case "f12yin": attackCrit(model.critProb ?? p.prob, p.atk_scale); talent("def", "rate", q.def, 1); break;
+    case "surtr": fx.pen.res += p.magic_resist_penetrate_fixed ?? 0; break;
+    case "blkkgt": attackCrit(p.prob, p.atk_scale); fx.guaranteedOpCrit = p.atk_scale; fx.pen.defRate += q.def_penetrate ?? 0; break;
+    case "gnosis":
+      fx.onAttackStatus.push({ kind: "cold", duration: p.cold, prob: 1, perHit: true });
+      if (ctx.enemy.status === "cold") fx.frail = Math.max(fx.frail, (p.damage_scale_cold ?? 1) - 1);
+      if (ctx.enemy.status === "frozen") fx.frail = Math.max(fx.frail, (p.damage_scale_freeze ?? 1) - 1);
+      break;
+    case "thorns": poison("thorns", p.duration, p["damage[normal]"]); break;
+    case "pallas":
+      if (!ctx.assumptions.damageTaken) talent("atk", "rate", Math.max(model.vigor ?? 0, p["peak_performance.atk"] ?? 0));
+      if (model.vigor) talent("block", "add", ctx.source.params["attack@block_cnt"]);
+      if (model.vigor) talent("def", "rate", ctx.source.params["attack@def"]);
+      if (!ctx.assumptions.blocked) fx.atkMultiplier *= 1.2;
+      break;
+    case "ethan":
+      if (model.poison) fx.dots.push(model.poison);
+      break;
+    case "ulpia": {
+      const stacks = Math.min(q.max_stack_cnt ?? 0, ctx.rt.kills);
+      talent("hp", "add", stacks * (q.max_hp ?? 0), 1);
+      talent("atk", "add", stacks * (q.atk ?? 0), 1);
+      break;
+    }
+    case "skadi2":
+      talent("atk", "rate", ctx.assumptions.abyssalAlly ? q["skadi2_t_2[atk][2].atk"] :
+        ctx.assumptions.nearbyAllies > 0 ? q["skadi2_t_2[atk][1].atk"] : 0, 1);
+      break;
+    case "siege2":
+      talent("atk", "rate", ctx.assumptions.nearbyAllies * (p.atk ?? 0));
+      if (ctx.source?.id === "skchr_siege2_2" && ctx.assumptions.nearbyAllies >= 2)
+        mod("sp", "add", ctx.skill.conditionalSp, ctx.source.name, ctx.op.source);
+      break;
+    case "pepe":
+      talent("atk", "rate", q.atk, 1);
+      fx.killSpOnEnd = { perKill: p.sp, cap: p.max_sp };
+      if (ctx.enemy.targets > 1) fx.procs.push({ event: EVENT.HIT, label: "重剑手 · 溅射", type: "physical",
+        scale: 0.5, spread: true, derived: true });
+      break;
+    case "ccast": talent("aspd", "add", p.attack_speed); break;
+    case "cguard": case "cpione": talent("atk", "rate", p.atk); break;
+    case "cdfend": talent("def", "rate", p.def); break;
+    default: break;
+  }
+}
+
+function addModuleEffects(ctx, fx, mod) {
+  if (ctx.modulePhase?.level !== 1) return;
+  const id = ctx.armor.id;
+  const all = ctx.modulePhase.effects.map(item => item.params);
+  const params = Object.assign({}, ...all);
+  const from = (key, stage, value) => mod(key, stage, value, ctx.armor.name, ctx.armor.source);
+  if (["uniequip_002_swllow", "uniequip_002_bluep"].includes(id) && !ctx.enemy.airborne) from("aspd", "add", params.attack_speed);
+  if (id === "uniequip_002_whitew") fx.procs.push({ event: EVENT.HIT, label: ctx.armor.name,
+    type: "arts", scale: params.atk_scale_m, derived: true });
+  if (["uniequip_002_astesi", "uniequip_003_surtr"].includes(id) && ctx.assumptions.blocked > 0) {
+    fx.typeFrail.arts = Math.max(fx.typeFrail.arts ?? 0, (params.damage_scale ?? 1) - 1);
+  }
+  if (id === "uniequip_002_buildr" && ctx.assumptions.blocked > 0) {
+    from("atk", "rate", params.atk);
+    from("def", "rate", params.def);
+  }
+  if (id === "uniequip_002_f12yin" && !ctx.assumptions.damageTaken) from("aspd", "add", params.attack_speed);
+  if (id === "uniequip_002_blkkgt" && ctx.skillActive) fx.damageMods.push({
+    value: params.damage_scale, label: ctx.armor.name, url: ctx.armor.source,
+  });
+}
+
+export function combatFrame(prepared, rt, time, skillActive = false, targetEnemy = prepared.enemy) {
+  const ctx = { ...prepared, time, rt, skillActive, enemy: targetEnemy };
+  const a = ctx.assumptions;
+  let model = skillActive ? { ...ctx.skill } : {};
+  if (skillActive && model.second && rt.casts >= 2) model = { ...model, ...model.second };
+  if (skillActive && model.repeat && rt.casts >= 2) model = { ...model, ...model.repeat };
+  if (model.overloadScale && time - (rt.castAt ?? time) + EPSILON >= model.duration / 2) model.overload = true;
+  if (model.script === "slashes" && rt.slashing) Object.assign(model, { atkRate: 0, stop: true, fixedFrames: 12 });
+  const fx = { mods: [], damageMods: [], defMods: [], resMods: [], pen: { def: a.defPen, res: a.resPen,
+    defRate: a.defPenRate, resRate: a.resPenRate }, procs: [], dots: [], crit: [], onAttackStatus: [],
+    onDamageStatus: [], spCostTerms: [], skillEndSp: [], typeFrail: {}, typeScales: {}, initialSp: a.allyExtraSp,
+    killSp: 0, frail: 0, atkMultiplier: 1, notes: [], weak: false };
+  const mod = (key, stage, value, label, url) => {
+    if (Number.isFinite(value) && (value !== 0 || stage === "scale")) fx.mods.push(modifier(key, stage, value, label, url));
+  };
+  for (const [key, stage, value] of [
+    ["atk", "add", a.atkFlat], ["atk", "rate", a.atkRate], ["atk", "finalAdd", a.atkFinalAdd],
+    ["atk", "scale", a.atkFactor], ["aspd", "add", a.aspdAdd], ["aspd", "scale", a.speedScale],
+  ]) if (stage !== "scale" || value !== 1) mod(key, stage, value, "自定义修饰", FORMULAS);
+  if (a.damageFactor !== 1) fx.damageMods.push({ value: a.damageFactor, label: "自定义伤害倍率", url: FORMULAS });
+  if (a.defDown) fx.defMods.push(modifier("def", "add", -a.defDown, "固定减防", FORMULAS));
+  if (a.defDownRate) fx.defMods.push(modifier("def", "rate", -a.defDownRate, "百分比减防", FORMULAS));
+  if (a.resDown) fx.resMods.push(modifier("res", "add", -a.resDown, "固定减抗", FORMULAS));
+  if (a.resDownRate) fx.resMods.push(modifier("res", "rate", -a.resDownRate, "百分比减抗", FORMULAS));
+  if (ctx.enemy.status === "frozen" && !ctx.enemy.frozenImmune) fx.resMods.push(modifier("res", "add", -15, "友方冻结", TERMS));
+  if (rt.defDebuff?.end > time) fx.defMods.push(modifier("def", "add", rt.defDebuff.amount, "高爆弹头", ctx.op.source));
+  if (rt.resDebuff?.end > time) fx.resMods.push(modifier("res", "scale", rt.resDebuff.rate, "点燃", ctx.op.source));
+  if (rt.frailUntil > time) fx.frail = Math.max(fx.frail, rt.incomingFrail ?? 0);
+  if (ctx.enemy.elementKind === "burn") fx.resMods.push(modifier("res", "add", -20, "灼燃爆发", TERMS));
+  addTalentModifiers(ctx, fx, model, mod);
+  priorityEffects(ctx, fx, model, mod);
+  addModuleEffects(ctx, fx, mod);
+  seasonModifiers(ctx, fx);
+  if (skillActive) {
+    const from = (key, stage, value) => mod(key, stage, value, ctx.source?.name || "技能", ctx.op.source);
+    from("atk", "rate", model.atkRate);
+    from("atk", "rate", Math.min(model.onAttackCap ?? 0, rt.skillAttacks ?? 0) * (model.onAttackAtk ?? 0));
+    from("res", "rate", model.resRate);
+    from("res", "add", model.resFlat);
+    from("def", "rate", model.defRate);
+    from("hp", "rate", model.hpRate);
+    from("hp", "add", model.hpFlat);
+    from("aspd", "add", (model.aspd ?? 0) + Math.min(model.repeatCap ?? 0, Math.max(0, rt.casts - 1)) * (model.repeatAspd ?? 0));
+    from("interval", "add", model.intervalFlat);
+    from("interval", "rate", model.intervalRate);
+    from("block", "add", model.block);
+    if (model.hitStatus) fx.onAttackStatus.push(model.hitStatus);
+    if (model.onHitTrue) fx.procs.push({ event: EVENT.HIT, label: "未照耀的荣光 · 真实附伤",
+      type: "true", scale: model.onHitTrue, derived: true, beforeHit: true });
+  }
+  const result = {};
+  for (const [key, base] of Object.entries(ctx.panel)) {
+    const limits = key === "aspd" ? [20, Infinity] : key === "res" ? [0, 100] : key === "hp" ? [1, Infinity] : [0, Infinity];
+    result[key] = attribute(base, [...ctx.rawMods, ...fx.mods].filter(item => item.key === key), ...limits);
+  }
+  const timing = attackTiming(result.interval, result.aspd, {
+    fixedFrames: model.fixedFrames,
+    measuredFrames: (skillActive ? ctx.measuredFrames.skill : ctx.measuredFrames.normal),
+  });
+  const type = model.type ?? ctx.profile.type;
+  let isAttack = !model.stop && (model.attack || ctx.profile.enabled);
+  if (ctx.enemy.airborne && !model.airborneAttack &&
+      (ctx.profile.code === "wisdel" || ctx.op.position === "MELEE" && ctx.op.branchId !== "lord")) isAttack = false;
+  const specs = { hits: (ctx.assumptions.blocked > 0 ? model.hitsBlocked : null) ?? model.hits ?? ctx.profile.hits,
+    targets: model.targets ?? ctx.profile.targets, mainHits: model.mainHits, type,
+    scale: (model.scale ?? 1) * fx.atkMultiplier, weak: fx.weak, enabled: isAttack };
+  if (ctx.op.branchId === "lord" && !model.rangedFull && ctx.enemy.distance > 1) specs.scale *= 0.8;
+  if (model.loneScale && targetLimit(specs.targets, result.block, ctx.enemy, a) === 1) specs.scale *= model.loneScale;
+  const damageEffects = { defMods: fx.defMods, resMods: fx.resMods, defPen: fx.pen.def, resPen: fx.pen.res,
+    defPenRate: fx.pen.defRate, resPenRate: fx.pen.resRate, damageScales: fx.damageMods.map(m => m.value),
+    frail: fx.frail, typeFrail: fx.typeFrail, typeScales: fx.typeScales };
+  const cost = Math.max(0, ctx.source?.spCost ?? 0);
+  const min = Math.min(cost, Math.max(1, ...fx.spCostTerms.map(term => term.minimum)));
+  const adjustedCost = Math.max(min, Math.ceil(cost * fx.spCostTerms.reduce((product, term) => product * term.factor, 1) - 1e-9));
+  return { attrs: result, interval: timing.seconds, timing, fx, specs, enemy: ctx.enemy, model, damageEffects, rawMods: ctx.rawMods,
+    adjustedCost, source: ctx.source, op: ctx.op, assumption: a, ctx };
+}
+
+export function targetLimit(value, block, enemy, assumptions) {
+  const maximum = value === "all" ? enemy.targets : value === "blocked" ? Math.max(1, Math.min(assumptions.blocked, block)) : value ?? 1;
+  return Math.min(enemy.targets, maximum);
+}
+
+export function packetsForAttack(frame, options = {}) {
+  const { specs, attrs, model, fx, op } = frame;
+  const count = model.groundOnly && frame.enemy.airborne ? 0 :
+    targetLimit(options.targets ?? specs.targets, attrs.block, frame.enemy, frame.assumption);
+  const packet = {
+    type: options.type ?? specs.type, atk: options.atk ?? attrs.atk, scale: options.scale ?? specs.scale,
+    weak: specs.weak && !options.precomputed, noCrit: !!options.precomputed, burnWave: !!options.burnWave,
+    currentHpRatio: options.currentHpRatio, marksLogos: frame.ctx.profile.code === "logos" && !options.nonAttack,
+    label: options.label ?? (frame.ctx.skillActive ? frame.source?.name ?? "技能" : "普通攻击"),
+    source: options.source ?? op.name, guaranteedCrit: options.guaranteedCrit ?? model.guaranteedCrit,
+    nonAttack: !!options.nonAttack,
+  };
+  const hits = options.hits ?? specs.hits;
+  return { packet, count, hits, mainHits: Math.max(hits, specs.mainHits ?? 0),
+    extraHit: options.nonAttack ? 0 : fx.extraHit ?? 0 };
+}
+
+export function attackPacketsForTarget(frame, description, options, order, centers, count = description.count) {
+  const hits = order === 0 ? description.mainHits : description.hits;
+  return priorityPackets(frame, description.packet, options, order, count, hits, centers);
+}
+
+export function packetResults(frame, packet, random) {
+  const effects = packet.noSource ? { defMods: frame.damageEffects.defMods, resMods: frame.damageEffects.resMods,
+    frail: frame.damageEffects.frail, typeFrail: frame.damageEffects.typeFrail } : frame.damageEffects;
+  const base = { ...packet };
+  if (packet.currentHpRatio) {
+    const hp = frame.enemy.ordinaryHp ?? frame.enemy.remainingHp ?? frame.enemy.hp;
+    base.fixed = Math.max(packet.atk * packet.scale, hp * packet.currentHpRatio);
+    base.scale = 1;
+  }
+  if (packet.burnWave && frame.enemy.elementKind === "burn") base.type = "element";
+  if (base.type === "arts" || base.weak) base.artsExtraAtk = frame.fx.artsExtraAtk ?? 0;
+  if (!random && packet.hitChance != null) base.weight = (base.weight ?? 1) * packet.hitChance;
+  const crits = packet.injuryKind || packet.noSource || packet.noCrit ? [] : frame.fx.crit;
+  let cases = [base];
+  for (const [index, crit] of crits.entries()) {
+    const prob = base.guaranteedCrit && index === 0 && frame.fx.guaranteedOpCrit ? 1 : bound(crit.prob, 0, 1);
+    const enhance = p => ({ ...p, scale: (p.scale ?? 1) * (crit.scale ?? 1),
+      atk: crit.atkRate ? p.atk + frame.ctx.panel.atk * crit.atkRate : p.atk });
+    cases = cases.flatMap(p => random ? [random() < prob ? enhance(p) : p] : [
+      ...(prob < 1 ? [{ ...p, weight: (p.weight ?? 1) * (1 - prob) }] : []),
+      ...(prob > 0 ? [{ ...enhance(p), weight: (p.weight ?? 1) * prob }] : []),
+    ]);
+  }
+  return cases.map(packetCase => ({ ...damagePacket(packetCase, frame.enemy, effects), weight: packetCase.weight ?? 1 }));
+}
