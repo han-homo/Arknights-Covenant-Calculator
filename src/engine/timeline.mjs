@@ -3,6 +3,7 @@ import { procPackets, addBattleLayers, startSupportedBondBuffs, addElement, adju
 import { prepareCombat, combatRuntime, combatFrame, packetResults, packetsForAttack, attackPacketsForTarget } from "./operators.mjs";
 import { channelScale, priorityImpacts, wisdelCenters, wisdelShadow } from "./priority.mjs";
 import { staticComparison, estimateDuration } from "./static.mjs";
+import { summonOutput, timingSlots, trapImpact } from "./season-output.mjs";
 
 function newTarget(enemy) {
   return { alive: true, remaining: enemy.hp, dots: [], statuses: {}, triggered: new Set(), defReduction: 0,
@@ -18,6 +19,12 @@ function simulate(ctx, collectLog) {
   const targets = Array.from({ length: ctx.enemy.targets }, () => newTarget(ctx.enemy));
   const model = ctx.skill;
   const skill = ctx.source;
+  const code = ctx.profile.code;
+  const isMystic = code === "veen" || code === "ebnhlz";
+  const veenPoison = code === "veen" ? ctx.talents[1]?.params : null;
+  const stockLimit = isMystic ? ctx.state.branchParams.times : 0;
+  const eliteStock = code === "ebnhlz" ? ctx.talents[0]?.params.times_2 ?? 0 : 0;
+  const freezeSp = ctx.state.traits.find(t => t.params.key === "act3autochess_gar_effect_addsp_inrange")?.params.sp ?? 0;
   const validSkill = skill && model.kind !== "unavailable" && model.kind !== "none";
   const increment = skill?.spIncrement > 0 ? skill.spIncrement : 1;
   const noLimitHp = !a.finiteHp || ctx.enemy.hp <= 0;
@@ -39,6 +46,14 @@ function simulate(ctx, collectLog) {
   let sampledFirstCast = null;
   let firstEnd = null;
   let firstCycleDamage = null;
+  let firstCycleTotal = null;
+  let firstActiveTotal = null;
+  let activeTotalStart = 0;
+  let firstActiveHit = null;
+  let firstTotalHit = null;
+  let writerEnds = -Infinity;
+  let writerReady = 0;
+  let writerSkillUntil = 0;
   let firstCycleEnd = null;
   let castReadyAt = Infinity;
   let readySince = Infinity;
@@ -75,7 +90,9 @@ function simulate(ctx, collectLog) {
     const liveEnemy = targetAt(ctx.enemy, target, now);
     if (ctx.profile.code === "mlynar") liveEnemy.nearbyTargets = targets.filter(enemy => enemy.alive).length;
     return combatFrame(ctx, { ...rt, resHits: target.resHits, resDebuff: target.resDebuff,
-      logosMarked: target.logosUntil > now }, now, active, liveEnemy);
+      logosMarked: target.logosUntil > now, birdFrailUntil: target.birdFrailUntil,
+      writerDebuff: target.writerDebuff, defStackCount: target.demetrUntil > now ? target.demetrStack : 0,
+      droneStacks: target.droneStacks ?? 0 }, now, active, liveEnemy);
   };
   const hasEnemy = () => entered && targets.some(target => target.alive);
   const spLimit = item => (skill?.charges || 1) * item.adjustedCost;
@@ -87,22 +104,31 @@ function simulate(ctx, collectLog) {
     if (old < item.adjustedCost - EPSILON && sp >= item.adjustedCost - EPSILON) readySince = now;
   }
   function reloadAttack() {
-    if (!deployed || offBoard || !hasEnemy() || Number.isFinite(nextAttack)) return;
+    if (!deployed || offBoard || Number.isFinite(nextAttack) || pendingActivation || isActive && model.kind === "strike") return;
     const current = frame();
-    if (current.specs.enabled || ammunition > 0) nextAttack = frameTime(Math.max(now + a.firstAttack, lockUntil));
+    const hunter = current.fx.hunter;
+    const canPrepare = isMystic && (rt.energy ?? 0) < stockLimit + eliteStock || hunter && rt.hunterRounds < hunter.limit;
+    if ((hasEnemy() || canPrepare) && (current.specs.enabled || ammunition > 0))
+      nextAttack = frameTime(Math.max(now + a.firstAttack, lockUntil));
   }
   function applyStatus(target, status) {
     if (status.once && target.triggered.has(status.once)) return;
     if (status.prob < 1 && random() >= status.prob) return;
     if (status.once) target.triggered.add(status.once);
+    const wasStunned = target.statuses.stun > now || ctx.enemy.status === "stun";
+    const wasFrozen = target.statuses.frozen > now || ctx.enemy.status === "frozen";
     const frozen = adjustTargetStatus(target, status, now, ctx.enemy);
-    if (frozen) addBattleLayers(ctx, rt, "frozen");
+    if (frozen && !wasFrozen) {
+      addBattleLayers(ctx, rt, "frozen");
+      gainSp(freezeSp);
+    }
+    if (status.kind === "stun" && !wasStunned && target.statuses.stun > now) addBattleLayers(ctx, rt, "stunned");
   }
   function recordHit(result, index, packet, origin) {
     const target = targets[index];
     if (!target.alive || !(result.amount > 0)) return;
     if (result.type === "injury") {
-      if (target.elementUntil > now || ctx.enemy.status === "burn") return;
+      if (target.elementUntil > now || ctx.enemy.elementActive) return;
       stats.injury += result.amount;
       const kinds = ["sanity", "water", "burn", "dark", "anger"];
       const kind = packet.injuryKind === "random" ? kinds[Math.floor(random() * kinds.length)] : packet.injuryKind;
@@ -113,19 +139,8 @@ function simulate(ctx, collectLog) {
           (additional.ep_break_recover_speed_base ?? 0) + (additional.ep_break_recover_speed_per_stack ?? 0) *
           ((yan?.permanent ?? 0) + (yan?.temporary ?? 0) + (rt.bondDelta.yanShip ?? 0)));
         const info = addElement(target, kind, result.amount, now, ctx.enemy.boss, recovery);
-        if (info) {
-          mark(EVENT.ELEMENT_BREAK, info.label);
-          addBattleLayers(ctx, rt, EVENT.ELEMENT_BREAK);
-          if (kind === "sanity") applyStatus(target, { kind: "palsy", duration: Infinity, prob: 1 });
-          const elementPacket = { type: "element", noSource: true, derived: true, label: info.label, source: "无来源" };
-          if (info.fixed) deal(index, { ...elementPacket, fixed: info.fixed }, "element");
-          if (info.tick) {
-            const generation = target.generation;
-            for (let i = 1; i <= info.duration; i++) schedule(now + i / recovery, () => {
-              if (target.generation === generation) deal(index, { ...elementPacket, fixed: info.tick(i) }, "element");
-            });
-          }
-        }
+        if (info) resolveElementBreak(index, kind, info, recovery);
+
       }
       return;
     }
@@ -164,6 +179,31 @@ function simulate(ctx, collectLog) {
       }
     }
   }
+  function resolveElementBreak(index, kind, info, recovery = 1) {
+    const target = targets[index];
+    mark(EVENT.ELEMENT_BREAK, info.label);
+    addBattleLayers(ctx, rt, EVENT.ELEMENT_BREAK);
+    if (kind === "sanity") grantPalsy(index, 3);
+    if (kind === "burn" && deployed && code === "blaze2") {
+      const talent = ctx.talents[0];
+      if (talent?.params.ep_damage_scale) deal(index, { type: "element", atk: frame(index).attrs.atk,
+        scale: talent.params.ep_damage_scale, label: talent.name, derived: true, noCrit: true });
+      if (ctx.moduleBase.duration) rt.blazeUntil = now + ctx.moduleBase.duration;
+      if (isActive && model.refillOnBurn) {
+        ammunition = Math.min(model.ammo, ammunition + model.refillOnBurn);
+        mark("resource", "灼燃爆发 · 补弹", ammunition);
+      }
+    }
+    const packet = { type: "element", noSource: true, derived: true, label: info.label, source: "无来源" };
+    if (info.fixed) deal(index, { ...packet, fixed: info.fixed }, "element");
+    if (info.tick) {
+      const generation = target.generation;
+      for (let i = 1; i <= info.duration; i++) schedule(now + i / recovery, () => {
+        if (target.generation === generation) deal(index, { ...packet, fixed: info.tick(i) }, "element");
+      });
+    }
+  }
+
   function checkExecution(index, item) {
     const target = targets[index];
     if (!target.alive || !item.model.executeScale || noLimitHp || ctx.enemy.boss || ctx.enemy.immune ||
@@ -187,6 +227,23 @@ function simulate(ctx, collectLog) {
     recordHit(result, index, packet, origin);
     if (result.type !== "injury") checkExecution(index, item);
     if (packet.grantsSp) gainSp(packet.grantsSp);
+    if (packet.injuryRatio && result.amount > 0) deal(index, { type: "injury", fixed: result.amount * packet.injuryRatio,
+      injuryKind: "burn", label: packet.label + " · 损伤", derived: true, noCrit: true });
+    if (packet.label === "旧日残影" && ctx.moduleBase.ep_damage_ratio && result.amount > 0) {
+      deal(index, { type: "injury", fixed: result.amount * ctx.moduleBase.ep_damage_ratio, injuryKind: "dark",
+        label: ctx.armor.name, derived: true, noCrit: true }, "summon");
+    }
+    if (code === "qiubai" && target.alive && !packet.derived && result.amount > 0) {
+      const talent = ctx.talents[0];
+      const generation = target.generation;
+      if (talent) schedule(now + 3 / COMBAT_FPS, () => {
+        const current = frame(index);
+        if (target.generation !== generation || !target.alive ||
+            !(current.model.keepsSlow || current.enemy.bound || current.enemy.slowed)) return;
+        deal(index, { type: "arts", atk: current.attrs.atk, scale: talent.params.atk_scale,
+          label: talent.name, derived: true, noCrit: true });
+      });
+    }
     if (packet.uniform && target.alive) {
       const necrosis = item.enemy.elementKind === "dark";
       const ratio = ctx.moduleBase.ep_damage_ratio;
@@ -216,7 +273,11 @@ function simulate(ctx, collectLog) {
         const choices = extra.uniform ? targets.flatMap((enemy, i) => enemy.alive ? [i] : []) : [];
         const other = extra.uniform ? choices[Math.floor(random() * choices.length)] :
           extra.adjacent ? targets.findIndex((enemy, i) => i !== index && enemy.alive) : index;
-        if (extra.spread) targets.forEach((_, i) => { if (i !== index) deal(i, extra, origin); });
+        if (extra.spread) targets.forEach((otherTarget, i) => {
+          if (i === index || !otherTarget.alive) return;
+          deal(i, extra, origin);
+          if (extra.status && otherTarget.alive) applyStatus(otherTarget, extra.status);
+        });
         else if (other >= 0) deal(other, extra.uniform ? { ...extra, marksLogos: true } : extra, origin);
       }
     }
@@ -226,10 +287,11 @@ function simulate(ctx, collectLog) {
     const suggestions = ctx.skill.minEnemyHp && item.ctx.skillActive;
     let targetIds = targets.flatMap((target, i) => target.alive &&
       (!suggestions || noLimitHp || target.remaining > ctx.enemy.hp * ctx.skill.minEnemyHp) ? [i] : []).slice(0, packetInfo.count);
-    if (options.targetIndex != null) targetIds = targets[options.targetIndex]?.alive ? [options.targetIndex] : [];
+    if (options.targetIndex != null) targetIds = packetInfo.count > 0 && targets[options.targetIndex]?.alive ? [options.targetIndex] : [];
     const centers = item.ctx.profile.code === "wisdel" ? wisdelCenters(item, targetIds.length, random) : [];
     const shared = new Map();
-    const beforeHit = options.nonAttack ? [] : procPackets(item, EVENT.HIT, null, random, proc => proc.beforeHit);
+    const primaryBefore = stats.primary;
+    const totalBefore = stats.total;
     if (isNormalAttack) mark(EVENT.ATTACK, item.ctx.skillActive ? skill?.name : "普攻");
     for (const [order, index] of targetIds.entries()) {
       const packets = attackPacketsForTarget(item, packetInfo, options, order, centers, targetIds.length);
@@ -246,11 +308,25 @@ function simulate(ctx, collectLog) {
         const hit = () => {
           if (targets[index].generation !== generation || !targets[index].alive) return;
           mark(EVENT.HIT, "目标 " + (index + 1));
-          if (!options.nonAttack && !packet.derived) {
-            for (const status of item.fx.onAttackStatus) if (status.perHit || i === 0) applyStatus(targets[index], status);
+          const target = targets[index];
+          if (i === 0 && options.hitStatus) applyStatus(target, options.hitStatus);
+          if (i === 0 && options.nonAttack && item.model.hitStatus && !options.hitStatus) applyStatus(target, item.model.hitStatus);
+          if (!packet.nonAttack && !packet.derived) {
+            if (i === 0 && item.fx.defStack) {
+              const stack = target.demetrUntil > now ? target.demetrStack : 0;
+              target.demetrStack = Math.min(item.fx.defStack.cap, stack + 1);
+              target.demetrUntil = now + item.fx.defStack.duration;
+              if (item.model.growDefCap && target.demetrStack === item.fx.defStack.cap)
+                applyStatus(target, { kind: "slow", duration: item.fx.defStack.duration, prob: 1 });
+            }
+            for (const status of item.fx.onAttackStatus) if (status.perHit || i === 0) applyStatus(target, status);
+            for (const extra of procPackets(frame(index), EVENT.HIT, null, random, proc => proc.beforeHit)) deal(index, extra);
           }
-          if (!packet.derived) for (const extra of beforeHit) deal(index, extra);
-          deal(index, { ...packet, refundOnKill: item.model.refundOnKill, firstVolley: options.firstVolley });
+          deal(index, { ...packet, refundOnKill: item.model.refundOnKill, firstVolley: options.firstVolley }, options.origin);
+          if (!packet.nonAttack && veenPoison && target.alive) poisonVeen(target, 1);
+          if (!packet.nonAttack && item.model.birdFrail) target.birdFrailUntil = now + item.model.fragileTime;
+          if (!packet.nonAttack && code === "whitw2" && i === packets.length - 1)
+            target.droneStacks = (target.droneStacks ?? 0) + 1;
           if (countSp && i === 0 && item.fx.spPerAttack) gainSp(item.fx.spPerAttack);
         };
         const gap = item.model.hitEvery ?? a.hitGap;
@@ -274,16 +350,129 @@ function simulate(ctx, collectLog) {
       }
       if (countSp && targetIds.length && skill?.recovery === "INCREASE_WHEN_ATTACK") gainSp(increment);
     }
+    if (isActive && sampledFirstCast !== null && firstActiveHit === null && !options.nonAttack && targetIds.length) {
+      firstActiveHit = stats.primary - primaryBefore;
+      firstTotalHit = stats.total - totalBefore;
+    }
     return targetIds.length;
   }
+
+  function poisonVeen(target, layers) {
+    const duration = veenPoison["attack@duration"];
+    target.veenUntil = now + duration;
+    for (let i = 0; i < layers; i++) addDot(target, { key: "veen", every: 1, duration, cap: veenPoison["attack@max_stack_cnt"],
+      packet: { type: "arts", fixed: veenPoison["attack@value"], label: "战争技艺", derived: true, noCrit: true } }, now);
+  }
+
+  function mysticAttack(item, index) {
+    const stored = code === "ebnhlz" && !(ctx.enemy.elite || ctx.enemy.boss) ? Math.min(stockLimit, rt.energy) : rt.energy;
+    if (!doAttack(item, { targetIndex: index })) return false;
+    const start = now;
+    const atk = item.attrs.atk;
+    const merging = ctx.state.branchParams.merge_cnt;
+    if (!(isActive && model.kind === "stockAmmo")) {
+      const merged = merging ? Math.floor(stored / merging) : 0;
+      const simple = stored - merged * (merging ?? 0);
+      const storedScale = code === "ebnhlz" ? ctx.talents[0].params.atk_scale * (item.model.storedScale ?? 1) : 1;
+      for (const [count, scale] of [[simple, storedScale], [merged, merging]]) {
+        for (let n = 0; n < count; n++) {
+          deal(index, { type: "arts", atk, scale, label: merged && scale === merging ? "转置能量" : "储存能量", derived: true, noCrit: true });
+          if (veenPoison && targets[index].alive) poisonVeen(targets[index], scale === merging ? merging : 1);
+        }
+      }
+      if (isActive && model.onAttackCap) rt.skillAttacks += stored;
+    } else if (stored > 0) {
+      ammunition = Math.max(0, ammunition - stored);
+      mark("resource", "发射存能并扣除弹药", stored);
+      let previous = index;
+      const used = new Set([index]);
+      for (let jump = 1; jump <= stored; jump++) schedule(start + jump * 0.5, () => {
+        if (!entered) return;
+        const choices = targets.flatMap((target, idx) => target.alive && idx !== previous ? [idx] : []);
+        const next = choices.find(idx => !used.has(idx)) ?? choices[0];
+        if (next == null) return;
+        previous = next;
+        used.add(next);
+        deal(next, { type: "arts", atk, scale: model.bounceScale, label: "用赤铁铭记 · 弹射", derived: true, noCrit: true });
+        if (veenPoison && targets[next].alive) poisonVeen(targets[next], 1);
+      });
+    }
+    rt.energy -= stored;
+    return true;
+  }
+
+  function grantPalsy(index, count) {
+    const target = targets[index];
+    const neuro = isActive ? model.neuro : null;
+    const cap = neuro?.cap ?? 3;
+    const changes = (target.palsyStacks ?? 0) + count;
+    target.palsyStacks = Math.min(changes, cap);
+    if (!neuro || changes <= cap) return;
+    const cast = rt.casts;
+    const generation = target.generation;
+    const victims = [index, ...targets.flatMap((other, i) => other.alive && i !== index ? [i] : []).slice(0, neuro.jump)];
+    const countHits = (changes - cap) * victims.length;
+    const start = Math.max(now, target.echoNext ?? now);
+    target.echoNext = start + (changes - cap) * neuro.every;
+    for (let i = 0; i < countHits; i++) schedule(start + Math.floor(i / victims.length) * neuro.every, () => {
+      if (!isActive || cast !== rt.casts || generation !== target.generation) return;
+      const victim = victims[i % victims.length];
+      deal(victim, { type: "element", atk: frame(victim).attrs.atk, scale: neuro.scale,
+        label: "无言为真 · 麻痹溢出", derived: true, noCrit: true });
+    });
+  }
+
+  function startSeasonSummon(item) {
+    const unit = summonOutput(ctx, item.model);
+    if (!unit) return;
+    const interval = attackTiming(unit.interval, unit.aspd).seconds;
+    const base = { type: unit.type, atk: unit.atk, scale: unit.scale, label: unit.name,
+      source: unit.name, noSource: true, derived: true };
+    const attack = packet => {
+      if (offBoard || !hasEnemy()) return;
+      const index = targets.findIndex(target => target.alive);
+      deal(index, packet, "summon");
+      if (unit.debuff) targets[index].writerDebuff = { rate: unit.debuff.rate, end: now + unit.debuff.duration };
+    };
+    if (item.model.lion) {
+      mark(EVENT.DEPLOY, unit.name);
+      const cast = rt.casts;
+      for (const offset of timingSlots(unit.life, interval, a.firstAttack))
+        schedule(now + offset, () => { if (isActive && rt.casts === cast) attack(base); });
+      return;
+    }
+    if (now >= writerEnds - EPSILON) {
+      if (now < writerReady - EPSILON) return;
+      const life = unit.deploymentLife;
+      writerEnds = frameTime(now + life);
+      writerReady = frameTime(writerEnds + unit.redeploy);
+      mark(EVENT.DEPLOY, unit.name);
+      for (const offset of timingSlots(life, unit.normalInterval, a.firstAttack))
+        schedule(now + offset, () => { if (now >= writerSkillUntil - EPSILON) attack({ ...base, scale: 1 }); });
+    }
+    if (unit.hits) {
+      for (let i = 0; i < unit.hits; i++)
+        if (i === 0 || !a.hitGap) attack(base);
+        else schedule(now + i * a.hitGap, () => { if (now < writerEnds - EPSILON) attack(base); });
+    } else {
+      writerSkillUntil = Math.min(writerEnds, frameTime(now + unit.life));
+      for (const offset of timingSlots(writerSkillUntil - now, interval, a.firstAttack))
+        schedule(now + offset, () => attack(base));
+    }
+  }
+
   function endSkill() {
     if (!isActive) return;
     mark(EVENT.SKILL_END, skill?.name);
     if (stats.casts === 1) {
       firstEnd = now;
       firstActiveDamage = stats.primary - activeDamageStart;
+      firstActiveTotal = stats.total - activeTotalStart;
     }
     if (model.kind === "drain") offBoard = true;
+    if (model.growDefCap) for (const enemy of targets) {
+      enemy.demetrStack = Math.min(enemy.demetrStack ?? 0, ctx.talents[0].params["attack@limited_stack_cnt"]);
+    }
     const endFrame = frame();
     isActive = false;
     ammunition = 0;
@@ -314,9 +503,11 @@ function simulate(ctx, collectLog) {
     if (sampledFirstCast === null) {
       sampledFirstCast = now;
       activeDamageStart = stats.primary;
+      activeTotalStart = stats.total;
     } else if (stats.casts === 2) {
       firstCycleEnd = now;
       firstCycleDamage = stats.primary - activeDamageStart;
+      firstCycleTotal = stats.total - activeTotalStart;
     }
     if (model.kind !== "passive") {
       addBattleLayers(ctx, rt, EVENT.SKILL_START);
@@ -327,36 +518,58 @@ function simulate(ctx, collectLog) {
     const duration = estimateDuration(ctx, item.model, item);
     activeEnd = kind === "permanent" || duration < 0 ? Infinity : frameTime(now + duration);
     rt.activeUntil = activeEnd;
-    if (model.opening) doAttack(item, model.opening, false, false);
+    if (item.model.opening) doAttack(item, item.model.opening, false, false);
+    if (model.prelude) doAttack(item, model.prelude, false, false);
+    if (model.closing) schedule(now + model.closing.at, () => {
+      if (isActive) doAttack(frame(), model.closing, false, false);
+    });
+    if (model.neuro) {
+      const activations = Math.min(model.neuro.triggers, 1 + a.teamCasts);
+      targets.forEach((target, index) => { if (target.alive) grantPalsy(index, activations * model.neuro.grant); });
+    }
+    if (model.lion || model.writer) startSeasonSummon(item);
     if (model.executeScale && hasEnemy()) targets.forEach((_, i) => checkExecution(i, frame(i)));
-    if (model.tick?.every > 0) {
+    const tick = item.model.tick;
+    if (tick?.every > 0) {
       const cast = rt.casts;
-      const start = now;
-      for (let t = start + model.tick.every; t <= Math.min(activeEnd, limit + EPSILON); t += model.tick.every) {
-        const overlap = ctx.assumptions.summonOverlap && t - start <= 15 + EPSILON;
+      const start = now + (model.scatter ?? (model.groundBurn ? a.firstAttack : 0));
+      for (let t = start + tick.every; t <= Math.min(activeEnd, limit + EPSILON); t += tick.every) {
+        if (tick.noOverlap && t >= activeEnd - EPSILON) break;
+        const overlap = !tick.noOverlap && a.summonOverlap && t - start <= 15 + EPSILON;
         schedule(t, () => {
           if (rt.casts !== cast || !isActive) return;
-          doAttack(frame(), model.tick, false, false);
-          if (overlap) doAttack(frame(), { ...model.tick, label: "海嗣 · " + skill.name }, false, false);
+          doAttack(frame(), tick, false, false);
+          if (overlap) doAttack(frame(), { ...tick, label: "海嗣 · " + skill.name }, false, false);
         });
       }
     }
     if (model.script) {
       nextAttack = Infinity;
       startScriptedSkill(item);
+    } else if (kind === "stockAmmo") {
+      activeEnd = Infinity;
+      ammunition = model.ammo;
+      reloadAttack();
     } else if (kind === "sequence") {
       nextAttack = Infinity;
       for (const step of model.sequence) schedule(now + step.at, () => doAttack(frame(), step, false, false));
     } else if (kind === "instant") {
-      if (!item.model.noDamage) doAttack(item, { nonAttack: true, firstVolley: !!(model.impactWindow && rt.casts === 1) }, false, false);
+      if (!item.model.noDamage) {
+        const impact = model.trap ? trapImpact(ctx, rt.energy) :
+          { nonAttack: !model.writerCycle, firstVolley: !!(model.impactWindow && rt.casts === 1) };
+        doAttack(item, impact, false, false);
+        if (model.trap) rt.energy = 0;
+      }
       if (model.debuffDef) rt.defDebuff = { amount: model.debuffDef, end: now + model.debuffTime };
       endSkill();
     } else if (kind === "strike") {
       activeEnd = frameTime(now + item.interval);
       nextAttack = activeEnd;
       doAttack(item, {}, false);
+      if (item.fx.hunter) rt.hunterRounds = Math.max(0, rt.hunterRounds - 1);
     } else {
-      if (!item.specs.enabled) nextAttack = Infinity;
+      if (!item.specs.enabled || model.scatter) nextAttack = Infinity;
+      if (model.scatter) nextAttack = frameTime(now + model.scatter + a.firstAttack);
       reloadAttack();
     }
     beginSand();
@@ -367,7 +580,7 @@ function simulate(ctx, collectLog) {
       activeEnd = Infinity;
       ammunition = model.ammo;
       reloadAttack();
-      for (let i = 0; i < model.summons; i++) summonShadow(i === 0 ? model.summonSp : 0);
+      for (let i = 0; i < (model.summons ?? 0); i++) summonShadow(i === 0 ? model.summonSp : 0);
       return;
     }
     if (model.script === "slashes") {
@@ -498,6 +711,8 @@ function simulate(ctx, collectLog) {
   function prepareDeploy() {
     deployed = true;
     rt.offAt = now;
+    rt.energy = Math.min(stockLimit + eliteStock, a.initialEnergy);
+    rt.hunterRounds = frame().fx.hunter?.limit ?? 0;
     addBattleLayers(ctx, rt, EVENT.DEPLOY);
     startSupportedBondBuffs(ctx, rt, now, true);
     const item = frame();
@@ -548,9 +763,16 @@ function simulate(ctx, collectLog) {
   schedule(a.deployAt, prepareDeploy);
   schedule(a.enterAt, () => {
     entered = true;
+    if (code === "mantra" && a.mantraEntrance) targets.forEach((_, index) => grantPalsy(index, 1));
     mark(EVENT.ENEMY_ENTER, "目标入场");
     if (isActive && model.executeScale) targets.forEach((_, i) => checkExecution(i, frame(i)));
     reloadAttack();
+  });
+  if (code === "blaze2" && a.burnBreakAt >= 0) schedule(a.burnBreakAt, () => {
+    if (!hasEnemy() || ctx.enemy.elementActive) return;
+    const index = targets.findIndex(target => target.alive);
+    const info = addElement(targets[index], "burn", ctx.enemy.boss ? 2000 : 1000, now, ctx.enemy.boss);
+    if (info) resolveElementBreak(index, "burn", info);
   });
   for (const source of ext) {
     const burn = () => {
@@ -605,6 +827,18 @@ function simulate(ctx, collectLog) {
       nextIncoming = frameTime(now + incomingPeriod);
       if (deployed && !offBoard && hasEnemy()) {
         lastIncoming = now;
+        if (code === "mantra") {
+          const talent = ctx.talents[0];
+          const index = targets.findIndex(target => target.alive);
+          if (talent && targets[index].palsyStacks > 0) {
+            if (random() >= talent.params.prob) targets[index].palsyStacks--;
+            deal(index, { type: "element", atk: frame(index).attrs.atk, scale: talent.params.atk_scale,
+              label: talent.name, derived: true, noCrit: true });
+            continue;
+          }
+        }
+        if (code === "sbell2" && ctx.talents[1]?.params.cold)
+          applyStatus(targets.find(target => target.alive), { kind: "cold", duration: ctx.talents[1].params.cold, prob: 1 });
         rt.takenDamage = true;
         mark(EVENT.TAKE_HIT);
         if (skill?.recovery === "INCREASE_WHEN_TAKEN_DAMAGE") gainSp(increment);
@@ -647,19 +881,43 @@ function simulate(ctx, collectLog) {
     if (nextAttack <= now + EPSILON) {
       nextAttack = Infinity;
       const current = frame();
-      if (ammunition > 0 && hasEnemy() && !offBoard) {
+      if (isMystic && current.specs.enabled && !offBoard && !pendingActivation) {
+        const index = entered ? targets.findIndex(target => target.alive && !(target.veenUntil > now + EPSILON)) : -1;
+        const ready = eligible() && model.kind === "strike" && readySince + a.castDelay <= now + EPSILON &&
+          sp >= current.adjustedCost - EPSILON;
+        if (index >= 0 && ready) requestSkill(current);
+        else if (index >= 0) {
+          mysticAttack(frame(index), index);
+          nextAttack = frameTime(now + current.interval);
+          if (isActive && model.kind === "stockAmmo" && ammunition === 0) endSkill();
+        } else if (rt.energy < stockLimit + eliteStock || hasEnemy()) {
+          if (rt.energy < stockLimit + eliteStock) {
+            rt.energy++;
+            mark("resource", "储存能量", rt.energy);
+            if (skill?.recovery === "INCREASE_WHEN_ATTACK") gainSp(increment);
+          }
+          nextAttack = frameTime(now + current.interval);
+        }
+      } else if (ammunition > 0 && hasEnemy() && !offBoard && model.script === "ammo") {
         if (doAttack(current, {}, false)) ammunition--;
-        if (ammunition === 0) {
+        if (ammunition <= 0) {
           nextAttack = frameTime(now + frame(0, false).interval);
           endSkill();
         } else nextAttack = frameTime(now + current.interval);
+      } else if (current.fx.hunter && current.specs.enabled && !offBoard && !pendingActivation &&
+          (hasEnemy() ? rt.hunterRounds === 0 : rt.hunterRounds < current.fx.hunter.limit)) {
+        const hunter = current.fx.hunter;
+        rt.hunterRounds = Math.min(hunter.limit, rt.hunterRounds + 1 + (rt.hunterRounds === 0 ? hunter.extra : 0));
+        mark("resource", "装填", rt.hunterRounds);
+        if (skill?.recovery === "INCREASE_WHEN_ATTACK") gainSp(increment);
+        nextAttack = frameTime(now + hunter.interval);
       } else if (current.specs.enabled && hasEnemy() && !offBoard && !pendingActivation) {
         const ready = eligible() && model.kind === "strike" && (readySince + a.castDelay <= now + EPSILON) &&
           sp >= current.adjustedCost - EPSILON;
         if (ready) requestSkill(current);
         else {
           nextAttack = frameTime(now + current.interval);
-          doAttack(current);
+          if (doAttack(current) && current.fx.hunter) rt.hunterRounds--;
         }
       }
     }
@@ -688,10 +946,42 @@ function simulate(ctx, collectLog) {
     firstActiveDamage = firstVolleyDamage;
   }
   return { ...stats, curve, log, composition: [...breakdown.values()], firstCast: sampledFirstCast,
-    firstEnd, firstActiveDamage,
+    firstEnd, firstActiveDamage, firstActiveTotal, firstActiveHit, firstTotalHit, firstCycleEnd,
     activeDps: firstEnd > sampledFirstCast ? firstActiveDamage / (firstEnd - sampledFirstCast) : null,
     observedCycleDps: firstCycleEnd > sampledFirstCast ? firstCycleDamage / (firstCycleEnd - sampledFirstCast) : null,
+    observedTotalCycleDps: firstCycleEnd > sampledFirstCast ? firstCycleTotal / (firstCycleEnd - sampledFirstCast) : null,
     battleDps: stats.primary / limit, eventLimit: events >= 50000 };
+}
+
+function summarizeVeen(ctx, summary, fast) {
+  const setup = Math.max(ctx.assumptions.deployAt, ctx.assumptions.enterAt);
+  const horizon = setup + 180 + 3 * (ctx.source?.spCost ?? 0);
+  const assumptions = { ...ctx.assumptions, seconds: Math.min(1800, Math.max(ctx.assumptions.seconds, horizon)), finiteHp: false };
+  const env = { ...ctx.env, external: [] };
+  const normal = simulate({ ...ctx, skill: { kind: "none" }, source: null, env, assumptions }, false);
+  const span = assumptions.seconds - setup;
+  summary.normal = { ...summary.normal, dps: normal.primary / span, totalDps: normal.total / span };
+  if (ctx.skill.kind === "unavailable") return;
+  const actual = fast ? null : simulate(ctx, false);
+  if (actual) Object.assign(summary, { cumulative: actual.primary, multi: actual.total, composition: actual.composition, curve: actual.curve });
+  summary.usable = true;
+  if (!ctx.source) {
+    summary.cycleDps = summary.normal.dps;
+    summary.totalCycleDps = summary.normal.totalDps;
+    return;
+  }
+  const basis = simulate({ ...ctx, assumptions, env }, false);
+  const start = basis.firstCast;
+  const duration = basis.firstEnd === null ? null : basis.firstEnd - start;
+  const burst = start === null ? null : combatFrame(ctx, combatRuntime({ casts: 1, theory: true, castAt: start }), start, true);
+  const totalDamage = basis.firstActiveTotal;
+  summary.skill = burst ? { frame: burst, atk: burst.attrs.atk, aspd: burst.attrs.aspd, interval: burst.interval,
+    hit: basis.firstActiveHit, totalHit: basis.firstTotalHit, dps: basis.activeDps,
+    totalDps: duration > 0 ? totalDamage / duration : null, damage: basis.firstActiveDamage, totalDamage, duration,
+    rows: [], composition: [] } : null;
+  Object.assign(summary, { cycleDps: basis.observedCycleDps, totalCycleDps: basis.observedTotalCycleDps,
+    startup: start === null ? null : start - ctx.assumptions.deployAt,
+    recharge: basis.firstCycleEnd === null || basis.firstEnd === null ? null : basis.firstCycleEnd - basis.firstEnd });
 }
 
 export const SUPPORT = Object.freeze({ verified: "已验证机制下的理论值", estimate: "含简化假设的估算值",
@@ -700,16 +990,22 @@ export const SUPPORT = Object.freeze({ verified: "已验证机制下的理论值
 export function calculate(db, config, environment, options = {}) {
   const ctx = prepareCombat(db, config, environment);
   if (ctx.error) return { status: "unavailable", messages: [ctx.error], op: ctx.op };
-  const info = staticComparison(ctx, !options.fast && environment.analysisMode !== "timeline");
+  const mystic = ctx.profile.code === "veen";
+  const info = staticComparison(ctx, !mystic && !options.fast && environment.analysisMode !== "timeline");
+  if (mystic) summarizeVeen(ctx, info, options.fast && !options.cumulative);
   const notes = [...ctx.messages];
   if (ctx.skill.kind === "unavailable") notes.push(ctx.skill.reason);
+  if (mystic && ctx.source && info.skill?.dps == null && ctx.skill.kind !== "unavailable")
+    notes.push("该持续接敌场景未得到完整的技能窗口。可调整目标数、部署与入场时间，查看逐帧经过");
+  if (ctx.skill.kind === "instant" && !ctx.skill.impactWindow && !ctx.measuredFrames.skill && info.skill?.damage > 0)
+    notes.push("瞬发动作窗口待实测，已显示单次与周期伤害。填写技能循环帧可查看该时间窗的技能 DPS");
   if (ctx.profile.code === "jaksel" && ctx.assumptions.incomingEvery > 0) notes.push("杰克的受击闪避触发攻速未计入");
   if (["sequence", "drain"].includes(ctx.skill.kind)) notes.push("技能动作及终止时点采用所列估算");
 
   if (info.normal.frame.fx.dots.length || info.skill?.frame.fx.dots.length) notes.push("静态持续伤害采用稳态叠层，时间轴逐次计入");
   if (info.normal.frame.fx.procs.some(proc => proc.type === "injury") && environment.analysisMode !== "timeline")
     notes.push("静态构成只显示伤害和损伤累积速率，元素爆发由时间轴结算");
-  if (ctx.skill.repeatAspd) notes.push("静态循环采用首次技能攻速，后续开技的攻速由时间轴更新");
+  if (ctx.skill.repeatAspd) notes.push("单次技能取首次开技，全周期取技能攻速稳定后的循环");
   if (ctx.profile.code === "oxi" && ctx.skill.kind === "reactive" && ctx.assumptions.incomingEvery === 0)
     notes.push("当前没有受击事件，反击伤害为零；可在战斗参数中填写受击间隔");
   if (ctx.assumptions.incomingEvery && ctx.bonds.view.steadShip?.phaseCount >= 3) notes.push("坚守反伤及脆弱仅在时间轴计入");

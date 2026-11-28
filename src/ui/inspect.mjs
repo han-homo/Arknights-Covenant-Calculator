@@ -7,7 +7,7 @@ import { action, cardTitle, fold, hasAttackCadence, html, inputField, num, selec
 import { resultHero, supportBadge } from "./results.mjs";
 
 const eventsZh = { deploy: "部署", enemyEnter: "敌人入场", attack: "攻击", hit: "命中", damage: "造成伤害",
-  defeat: "击倒", takeHit: "受击", skillStart: "开启技能", skillEnd: "结束技能", elementBreak: "元素爆发" };
+  defeat: "击倒", takeHit: "受击", skillStart: "开启技能", skillEnd: "结束技能", elementBreak: "元素爆发", resource: "资源变化" };
 const spNames = { INCREASE_WITH_TIME: "自然回复", INCREASE_WHEN_ATTACK: "攻击回复",
   INCREASE_WHEN_TAKEN_DAMAGE: "受击回复", 8: "被动" };
 

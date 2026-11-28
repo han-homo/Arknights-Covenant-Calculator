@@ -173,6 +173,11 @@ def make_operator(shop, chess_id, row, cid, category, season, context):
                    "effectType": data["effectType"], "text": fmt(data["description"]),
                    "params": params(data.get("blackboard"))}
                   for g in (chess["garrisonIds"] or []) for data in [season["garrisonDataDict"][g]]]
+        for trait in traits:
+            grant = season["garrisonDataDict"].get(trait["params"].get("give_garrison_id"))
+            if grant:
+                trait["recipientTrait"] = {"id": trait["params"]["give_garrison_id"], "effectType": grant["effectType"],
+                                           "text": fmt(grant["description"]), "params": params(grant["blackboard"])}
         talents = [[charm_description(c) for c in talent.get("candidates") or []
                     if (phase_number(c["unlockCondition"]["phase"]), c["unlockCondition"]["level"])
                     <= (phase, actual_level)] for talent in row.get("talents") or []]
@@ -182,6 +187,10 @@ def make_operator(shop, chess_id, row, cid, category, season, context):
                  "panel": interpolate(education["attributesKeyFrames"], actual_level),
                  "bonds": chess["bondIds"] or [], "slots": chess["equipSlotNum"], "traits": traits,
                  "talents": [talent for talent in talents if talent]}
+        if branch := [entry for entry in (row.get("trait") or {}).get("candidates", [])
+                      if (phase_number(entry["unlockCondition"]["phase"]), entry["unlockCondition"]["level"])
+                      <= (phase, actual_level)]:
+            state["branchParams"] = params(branch[-1].get("blackboard"))
         state["skills"] = skills_at(row, state, skill_table)
         states[key] = state
 
@@ -387,6 +396,21 @@ def make_catalog():
                            "phases": [{"level": p["maxLevel"], "panel": interpolate(p["attributesKeyFrames"], 1)}
                                       for p in row["phases"]],
                            "source": BASE + quote(row["name"])}
+            if key in ("token_10026_bgsnow_subbow", "token_10040_siege2_vlion"):
+                tokens[key]["output"] = {
+                    "panels": [[{"level": f["level"], **interpolate([f], f["level"]),
+                                 "respawn": f["data"]["respawnTime"]} for f in phase["attributesKeyFrames"]]
+                               for phase in row["phases"]],
+                    "skills": [[{"params": params(level["blackboard"]), "duration": level["duration"]}
+                               for level in context[0].get(s["skillId"], {}).get("levels", [])]
+                              for s in row.get("skills") or []],
+                    "life": params(row["talents"][0]["candidates"][-1]["blackboard"])["interval"]
+                    if key == "token_10026_bgsnow_subbow" else None,
+                    "defDebuffs": [charm_description(entry) for entry in row["talents"][1]["candidates"]]
+                    if key == "token_10026_bgsnow_subbow" else [],
+                    "sourceTable": EXCEL + "character_table.json",
+                    "skillTable": EXCEL + "skill_table.json",
+                }
             if key == "token_10035_wisdel_wward":
                 skill = context[0]["sktok_wisdel_wward"]["levels"][0]
                 tokens[key]["offenseData"] = {

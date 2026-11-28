@@ -286,6 +286,41 @@ try {
   await field("config.operator", "char_367_swllow");
   await click('[data-set="config.state"][data-value="initial"]');
   console.log("PASS eight priority operators, six elite equipment slots, live wave/summon settings, and skill detail");
+  const expanded = [
+    ["char_129_bluep", "蓝毒"], ["char_4226_veen", "维伊"], ["char_4037_demetr", "贝洛内"],
+    ["char_1040_blaze2", "烛煌"], ["char_4082_qiubai", "仇白"], ["char_4058_pepe", "佩佩"],
+    ["char_4204_mantra", "真言"], ["char_1046_sbell2", "圣聆初雪"], ["char_1038_whitw2", "荒芜拉普兰德"],
+    ["char_4211_snhunt", "雪猎"], ["char_1019_siege2", "维娜·维多利亚"], ["char_4245_alga", "奥尔佳"],
+    ["char_4046_ebnhlz", "黑键"], ["char_4055_bgsnow", "鸿雪"], ["char_1045_svash2", "凛御银灰"],
+  ];
+  const readKpi = index => client.evaluate("document.querySelectorAll('.kpi b')[" + index + "].textContent");
+  for (const state of ["initial", "elite"]) {
+    await click('[data-set="config.state"][data-value="' + state + '"]');
+    for (const [operator, name] of expanded) {
+      await field("config.operator", operator);
+      await field("config.skill", "default");
+      await poll(async () => (await readText(".hero-name")) === name, "expanded operator " + name + "/" + state);
+      assert.ok(Number((await readKpi(3)).replace(/,/g, "")) > 0, name + " cycle DPS");
+      if (["雪猎", "黑键", "鸿雪"].includes(name)) assert.equal(await readKpi(2), "—");
+      else assert.ok(Number((await readKpi(2)).replace(/,/g, "")) > 0, name + " skill DPS");
+    }
+  }
+  await field("config.operator", "char_4211_snhunt");
+  await field("config.skillFrames", 30);
+  await poll(async () => Number((await readKpi(2)).replace(/,/g, "")) > 0, "measured instant skill window");
+  await field("config.skillFrames", 0);
+  await field("config.operator", "char_4226_veen");
+  await click('[data-set="env.analysisMode"][data-value="timeline"]');
+  await field("env.assumptions.seconds", 160);
+  await route("details");
+  assert.ok((await readText("#output")).includes("发射存能并扣除弹药"));
+  await capture("season-veen.png");
+  await route("single");
+  await click('[data-set="env.analysisMode"][data-value="static"]');
+  await field("env.assumptions.seconds", 60);
+  await field("config.operator", "char_367_swllow");
+  await click('[data-set="config.state"][data-value="initial"]');
+  console.log("PASS 15 additional presets in both states, measured instant-skill DPS, and Veen resource timeline");
   await client.call("Emulation.setDeviceMetricsOverride", { width: 390, height: 900, deviceScaleFactor: 1, mobile: true });
   await click('[data-set="graph"][data-value="bondDps"]');
   assert.ok(await client.evaluate("document.documentElement.scrollWidth <= window.innerWidth + 1"));
@@ -294,7 +329,7 @@ try {
   assert.deepEqual(requests.filter(url => /^https?:/.test(url)), []);
   console.log("PASS mobile viewport; no page errors; zero HTTP(S) requests");
   await writeFile(join(artifacts, "browser-result.json"), JSON.stringify({ offline: true, desktop: [1440, 1000],
-    mobile: [390, 900], priorityOperators: focused.length, externalRequests: 0, pageErrors: errors, fileLoads: requests.filter(u => u.startsWith("file:")).length }, null, 2));
+    mobile: [390, 900], priorityOperators: focused.length, expandedOperators: expanded.length, externalRequests: 0, pageErrors: errors, fileLoads: requests.filter(u => u.startsWith("file:")).length }, null, 2));
 } finally {
   if (client) {
     try { await client.call("Browser.close"); }

@@ -3,6 +3,7 @@ import { coverageReport } from "../src/ui/inspect.mjs";
 import { covenantCoverage } from "../src/engine/season.mjs";
 import { basicProfile, skillProfile } from "../src/engine/profiles.mjs";
 import { calculate } from "../src/engine/timeline.mjs";
+import { expandedOperators } from "../src/engine/season-output.mjs";
 
 const path = name => new URL("../" + name, import.meta.url);
 const db = JSON.parse(readFileSync(path("data/season.json"), "utf8"));
@@ -53,6 +54,30 @@ const priorityRows = priorityChars.flatMap(charId => priorityDb.operators.filter
 }));
 const skillCount = new Set(priorityRows.flatMap(op => op.states.elite.map(skill => skill.id))).size;
 const priorityCheck = skills => skills.filter(skill => skill.skillDps && skill.cycleDps).length + " / " + skills.length;
+
+const expandedRows = db.operators.filter(op => op.id === op.charId && expandedOperators.has(op.id.split("_").at(-1)))
+  .map(op => ({
+    id: op.id, name: op.name, tier: op.tier, source: op.source,
+    states: Object.fromEntries(phases.map(state => {
+      const data = op.states[state];
+      const report = calculate(db, { operator: op.id, state, skill: "default" },
+        { enemy: { def: 450, res: 30 }, assumptions: { seconds: 160 } }, { fast: true });
+      return [state, {
+        phase: data.phase, level: data.actualLevel, skillLevel: data.skillLevel,
+        module: data.moduleLevel > 0 ? data.module : null, moduleLevel: data.moduleLevel, panel: data.panel,
+        traits: data.traits.map(trait => trait.id), preset: report.ctx.source.id, presetName: report.ctx.source.name,
+        sp: report.ctx.source.spCost, initialSp: report.ctx.source.initialSp,
+        recovery: report.ctx.source.recovery, charges: report.ctx.source.charges, rawDuration: report.ctx.source.duration,
+        normalFrames: report.normal.frame.timing.frames,
+        skillFrames: report.ctx.skill.kind === "instant" ? null : report.skill?.frame.timing.frames ?? null,
+        skillDps: Number.isFinite(report.skill?.dps), cycleDps: Number.isFinite(report.cycleDps),
+        status: report.status, skills: data.skills.filter(skill => skillProfile(skill).kind !== "unavailable").map(skill => skill.id),
+      }];
+    })),
+  }));
+const expandedSkillCount = new Set(expandedRows.flatMap(op => op.states.elite.skills)).size;
+const metricCoverage = expandedRows.flatMap(op => Object.values(op.states));
+const durationNote = state => state.skillDps ? state.cycleDps ? "技能及全周期" : "技能" : "全周期，瞬发窗待实测";
 
 const tiers = Array.from({ length: 6 }, (_, index) => {
   const n = index + 1;
@@ -123,6 +148,16 @@ const markdown = [
     op.name, op.tier, op.candidate ? "自选候选" : "本期具名槽位", priorityCheck(op.states.initial), priorityCheck(op.states.elite),
   ])),
   "",
+  "## 第二批十五名干员",
+  "",
+  "在防御 450、法抗 30、持续接敌的单目标案例中，" + metricCoverage.filter(state => state.cycleDps).length + " / " +
+    metricCoverage.length + " 个预设状态可计算全周期 DPS，" + metricCoverage.filter(state => state.skillDps).length + " / " +
+    metricCoverage.length + " 个无需填写额外动作帧即可显示技能 DPS。雪猎、黑键和鸿雪的瞬发窗口由实测帧输入。",
+  "共 " + expandedSkillCount + " 个技能已接入处理器，涵盖场景估算和永久技能。逐项资料见 [第二批干员复核](第二批干员复核.md)。",
+  "",
+  table(["干员", "阶", "预设技能", "初始", "精锐"], expandedRows.map(op => [op.name, op.tier,
+    op.states.initial.presetName, durationNote(op.states.initial), durationNote(op.states.elite)])),
+  "",
   "## 盟约计算覆盖",
   "",
   Object.entries(bondGroups).map(([label, count]) => label + " " + count + " 项").join(" · ") + "。",
@@ -136,7 +171,8 @@ const markdown = [
 writeFileSync(path("docs/覆盖率.md"), markdown, "utf8");
 writeFileSync(path("data/coverage.json"), JSON.stringify({
   schema: 1, season: db.meta.id, collected: db.meta.date,
-  counts: stat, total: db.operators.length, unique, targets: distinctEnemy, bondGroups, bonds: dataBonds, operators: rows, priorityOperators: priorityRows,
+  counts: stat, total: db.operators.length, unique, targets: distinctEnemy, bondGroups, bonds: dataBonds, operators: rows, priorityOperators: priorityRows, expandedOperators: expandedRows,
 }, null, 2) + "\n", "utf8");
 console.log(JSON.stringify({ operators: db.operators.length, unique, stages: stat, basic: report.normal,
-  mappedSkills: report.mappedSkills, totalSkills: report.totalSkills, prioritySkills: skillCount, bondGroups }, null, 2));
+  mappedSkills: report.mappedSkills, totalSkills: report.totalSkills, prioritySkills: skillCount,
+  expanded: expandedRows.length, expandedSkills: expandedSkillCount, modeCoverage: metricCoverage.filter(state => state.skillDps).length, bondGroups }, null, 2));

@@ -4,15 +4,15 @@
   "collected": "2026-11-28",
   "counts": {
     "initial": {
-      "verified": 41,
-      "unavailable": 143,
+      "verified": 42,
+      "unavailable": 131,
       "healing": 13,
-      "estimate": 13
+      "estimate": 24
     },
     "elite": {
-      "verified": 20,
-      "estimate": 34,
-      "unavailable": 143,
+      "verified": 21,
+      "estimate": 45,
+      "unavailable": 131,
       "healing": 13
     }
   },
@@ -1932,15 +1932,15 @@
       "verification": "data-matched",
       "source": "https://prts.wiki/w/%E9%9B%AA%E7%8C%8E",
       "attack": {
-        "type": null,
-        "hits": null,
-        "targets": null,
-        "mode": "complex",
-        "checkedProfile": false
+        "type": "physical",
+        "hits": 1,
+        "targets": 1,
+        "mode": "attack",
+        "checkedProfile": true
       },
       "states": {
         "initial": {
-          "status": "unavailable",
+          "status": "estimate",
           "requestedPhase": 1,
           "phase": 1,
           "level": 60,
@@ -1952,20 +1952,20 @@
               "id": "skchr_snhunt_1",
               "name": "强力击·β型",
               "level": 4,
-              "handler": "unavailable",
-              "supported": false
+              "handler": "strike",
+              "supported": true
             },
             {
               "id": "skchr_snhunt_2",
               "name": "风雪连弩",
               "level": 4,
-              "handler": "unavailable",
-              "supported": false
+              "handler": "instant",
+              "supported": true
             }
           ]
         },
         "elite": {
-          "status": "unavailable",
+          "status": "estimate",
           "requestedPhase": 2,
           "phase": 2,
           "level": 55,
@@ -1977,15 +1977,15 @@
               "id": "skchr_snhunt_1",
               "name": "强力击·β型",
               "level": 7,
-              "handler": "unavailable",
-              "supported": false
+              "handler": "strike",
+              "supported": true
             },
             {
               "id": "skchr_snhunt_2",
               "name": "风雪连弩",
               "level": 7,
-              "handler": "unavailable",
-              "supported": false
+              "handler": "instant",
+              "supported": true
             }
           ]
         }
@@ -5426,11 +5426,11 @@
         "hits": 1,
         "targets": 1,
         "mode": "attack",
-        "checkedProfile": false
+        "checkedProfile": true
       },
       "states": {
         "initial": {
-          "status": "unavailable",
+          "status": "verified",
           "requestedPhase": 2,
           "phase": 2,
           "level": 1,
@@ -5442,20 +5442,20 @@
               "id": "skchr_alga_1",
               "name": "交叉施压",
               "level": 4,
-              "handler": "unavailable",
-              "supported": false
+              "handler": "strike",
+              "supported": true
             },
             {
               "id": "skchr_alga_2",
               "name": "只为我的答案",
               "level": 4,
-              "handler": "unavailable",
-              "supported": false
+              "handler": "buff",
+              "supported": true
             }
           ]
         },
         "elite": {
-          "status": "unavailable",
+          "status": "verified",
           "requestedPhase": 2,
           "phase": 2,
           "level": 60,
@@ -5467,15 +5467,15 @@
               "id": "skchr_alga_1",
               "name": "交叉施压",
               "level": 7,
-              "handler": "unavailable",
-              "supported": false
+              "handler": "strike",
+              "supported": true
             },
             {
               "id": "skchr_alga_2",
               "name": "只为我的答案",
               "level": 7,
-              "handler": "unavailable",
-              "supported": false
+              "handler": "buff",
+              "supported": true
             }
           ]
         }
@@ -5560,11 +5560,11 @@
         "hits": 1,
         "targets": 1,
         "mode": "attack",
-        "checkedProfile": false
+        "checkedProfile": true
       },
       "states": {
         "initial": {
-          "status": "unavailable",
+          "status": "estimate",
           "requestedPhase": 2,
           "phase": 2,
           "level": 1,
@@ -5576,27 +5576,27 @@
               "id": "skchr_ebnhlz_1",
               "name": "渐快急板",
               "level": 4,
-              "handler": "unavailable",
-              "supported": false
+              "handler": "buff",
+              "supported": true
             },
             {
               "id": "skchr_ebnhlz_2",
               "name": "荒芜回响",
               "level": 4,
-              "handler": "unavailable",
-              "supported": false
+              "handler": "instant",
+              "supported": true
             },
             {
               "id": "skchr_ebnhlz_3",
               "name": "寂静之声",
               "level": 4,
-              "handler": "unavailable",
-              "supported": false
+              "handler": "buff",
+              "supported": true
             }
           ]
         },
         "elite": {
-          "status": "unavailable",
+          "status": "estimate",
           "requestedPhase": 2,
           "phase": 2,
           "level": 60,
@@ -5608,22 +5608,22 @@
               "id": "skchr_ebnhlz_1",
               "name": "渐快急板",
               "level": 7,
-              "handler": "unavailable",
-              "supported": false
+              "handler": "buff",
+              "supported": true
             },
             {
               "id": "skchr_ebnhlz_2",
               "name": "荒芜回响",
               "level": 7,
-              "handler": "unavailable",
-              "supported": false
+              "handler": "instant",
+              "supported": true
             },
             {
               "id": "skchr_ebnhlz_3",
               "name": "寂静之声",
               "level": 7,
-              "handler": "unavailable",
-              "supported": false
+              "handler": "buff",
+              "supported": true
             }
           ]
         }
@@ -6046,11 +6046,11 @@
         "hits": 1,
         "targets": 1,
         "mode": "attack",
-        "checkedProfile": false
+        "checkedProfile": true
       },
       "states": {
         "initial": {
-          "status": "unavailable",
+          "status": "estimate",
           "requestedPhase": 2,
           "phase": 2,
           "level": 1,
@@ -6062,27 +6062,27 @@
               "id": "skchr_veen_1",
               "name": "“自呼号生发”",
               "level": 4,
-              "handler": "unavailable",
-              "supported": false
+              "handler": "buff",
+              "supported": true
             },
             {
               "id": "skchr_veen_2",
               "name": "“以鲜血洗去”",
               "level": 4,
-              "handler": "unavailable",
-              "supported": false
+              "handler": "buff",
+              "supported": true
             },
             {
               "id": "skchr_veen_3",
               "name": "“用赤铁铭记”",
               "level": 4,
-              "handler": "unavailable",
-              "supported": false
+              "handler": "stockAmmo",
+              "supported": true
             }
           ]
         },
         "elite": {
-          "status": "unavailable",
+          "status": "estimate",
           "requestedPhase": 2,
           "phase": 2,
           "level": 60,
@@ -6094,22 +6094,22 @@
               "id": "skchr_veen_1",
               "name": "“自呼号生发”",
               "level": 7,
-              "handler": "unavailable",
-              "supported": false
+              "handler": "buff",
+              "supported": true
             },
             {
               "id": "skchr_veen_2",
               "name": "“以鲜血洗去”",
               "level": 7,
-              "handler": "unavailable",
-              "supported": false
+              "handler": "buff",
+              "supported": true
             },
             {
               "id": "skchr_veen_3",
               "name": "“用赤铁铭记”",
               "level": 7,
-              "handler": "unavailable",
-              "supported": false
+              "handler": "stockAmmo",
+              "supported": true
             }
           ]
         }
@@ -8853,11 +8853,11 @@
         "hits": 1,
         "targets": 1,
         "mode": "attack",
-        "checkedProfile": false
+        "checkedProfile": true
       },
       "states": {
         "initial": {
-          "status": "unavailable",
+          "status": "estimate",
           "requestedPhase": 2,
           "phase": 2,
           "level": 1,
@@ -8876,20 +8876,20 @@
               "id": "skchr_qiubai_2",
               "name": "承影",
               "level": 4,
-              "handler": "unavailable",
-              "supported": false
+              "handler": "buff",
+              "supported": true
             },
             {
               "id": "skchr_qiubai_3",
               "name": "问雪",
               "level": 4,
-              "handler": "unavailable",
-              "supported": false
+              "handler": "buff",
+              "supported": true
             }
           ]
         },
         "elite": {
-          "status": "unavailable",
+          "status": "estimate",
           "requestedPhase": 2,
           "phase": 2,
           "level": 60,
@@ -8908,15 +8908,15 @@
               "id": "skchr_qiubai_2",
               "name": "承影",
               "level": 7,
-              "handler": "unavailable",
-              "supported": false
+              "handler": "buff",
+              "supported": true
             },
             {
               "id": "skchr_qiubai_3",
               "name": "问雪",
               "level": 7,
-              "handler": "unavailable",
-              "supported": false
+              "handler": "buff",
+              "supported": true
             }
           ]
         }
@@ -10389,11 +10389,11 @@
         "hits": null,
         "targets": null,
         "mode": "dormant",
-        "checkedProfile": false
+        "checkedProfile": true
       },
       "states": {
         "initial": {
-          "status": "unavailable",
+          "status": "estimate",
           "requestedPhase": 2,
           "phase": 2,
           "level": 1,
@@ -10405,27 +10405,27 @@
               "id": "skchr_sbell2_1",
               "name": "铃音吹雪",
               "level": 4,
-              "handler": "unavailable",
-              "supported": false
+              "handler": "instant",
+              "supported": true
             },
             {
               "id": "skchr_sbell2_2",
               "name": "霜涛覆岭",
               "level": 4,
-              "handler": "unavailable",
-              "supported": false
+              "handler": "permanent",
+              "supported": true
             },
             {
               "id": "skchr_sbell2_3",
               "name": "群山俯首",
               "level": 4,
-              "handler": "unavailable",
-              "supported": false
+              "handler": "buff",
+              "supported": true
             }
           ]
         },
         "elite": {
-          "status": "unavailable",
+          "status": "estimate",
           "requestedPhase": 2,
           "phase": 2,
           "level": 60,
@@ -10437,22 +10437,22 @@
               "id": "skchr_sbell2_1",
               "name": "铃音吹雪",
               "level": 7,
-              "handler": "unavailable",
-              "supported": false
+              "handler": "instant",
+              "supported": true
             },
             {
               "id": "skchr_sbell2_2",
               "name": "霜涛覆岭",
               "level": 7,
-              "handler": "unavailable",
-              "supported": false
+              "handler": "permanent",
+              "supported": true
             },
             {
               "id": "skchr_sbell2_3",
               "name": "群山俯首",
               "level": 7,
-              "handler": "unavailable",
-              "supported": false
+              "handler": "buff",
+              "supported": true
             }
           ]
         }
@@ -10551,11 +10551,11 @@
         "hits": 1,
         "targets": 1,
         "mode": "attack",
-        "checkedProfile": false
+        "checkedProfile": true
       },
       "states": {
         "initial": {
-          "status": "unavailable",
+          "status": "estimate",
           "requestedPhase": 2,
           "phase": 2,
           "level": 1,
@@ -10574,20 +10574,20 @@
               "id": "skchr_svash2_2",
               "name": "御敌的锋锐",
               "level": 4,
-              "handler": "unavailable",
-              "supported": false
+              "handler": "instant",
+              "supported": true
             },
             {
               "id": "skchr_svash2_3",
               "name": "变革已至",
               "level": 4,
-              "handler": "unavailable",
-              "supported": false
+              "handler": "buff",
+              "supported": true
             }
           ]
         },
         "elite": {
-          "status": "unavailable",
+          "status": "estimate",
           "requestedPhase": 2,
           "phase": 2,
           "level": 60,
@@ -10606,15 +10606,15 @@
               "id": "skchr_svash2_2",
               "name": "御敌的锋锐",
               "level": 7,
-              "handler": "unavailable",
-              "supported": false
+              "handler": "instant",
+              "supported": true
             },
             {
               "id": "skchr_svash2_3",
               "name": "变革已至",
               "level": 7,
-              "handler": "unavailable",
-              "supported": false
+              "handler": "buff",
+              "supported": true
             }
           ]
         }
@@ -11280,11 +11280,11 @@
         "hits": 1,
         "targets": 1,
         "mode": "attack",
-        "checkedProfile": false
+        "checkedProfile": true
       },
       "states": {
         "initial": {
-          "status": "unavailable",
+          "status": "estimate",
           "requestedPhase": 2,
           "phase": 2,
           "level": 1,
@@ -11296,27 +11296,27 @@
               "id": "skchr_demetr_1",
               "name": "家主的余裕",
               "level": 4,
-              "handler": "unavailable",
-              "supported": false
+              "handler": "strike",
+              "supported": true
             },
             {
               "id": "skchr_demetr_2",
               "name": "军师的手段",
               "level": 4,
-              "handler": "unavailable",
-              "supported": false
+              "handler": "buff",
+              "supported": true
             },
             {
               "id": "skchr_demetr_3",
               "name": "清算",
               "level": 4,
-              "handler": "unavailable",
-              "supported": false
+              "handler": "buff",
+              "supported": true
             }
           ]
         },
         "elite": {
-          "status": "unavailable",
+          "status": "estimate",
           "requestedPhase": 2,
           "phase": 2,
           "level": 60,
@@ -11328,22 +11328,22 @@
               "id": "skchr_demetr_1",
               "name": "家主的余裕",
               "level": 7,
-              "handler": "unavailable",
-              "supported": false
+              "handler": "strike",
+              "supported": true
             },
             {
               "id": "skchr_demetr_2",
               "name": "军师的手段",
               "level": 7,
-              "handler": "unavailable",
-              "supported": false
+              "handler": "buff",
+              "supported": true
             },
             {
               "id": "skchr_demetr_3",
               "name": "清算",
               "level": 7,
-              "handler": "unavailable",
-              "supported": false
+              "handler": "buff",
+              "supported": true
             }
           ]
         }
@@ -12682,11 +12682,11 @@
         "hits": 1,
         "targets": 1,
         "mode": "attack",
-        "checkedProfile": false
+        "checkedProfile": true
       },
       "states": {
         "initial": {
-          "status": "unavailable",
+          "status": "estimate",
           "requestedPhase": 2,
           "phase": 2,
           "level": 1,
@@ -12698,27 +12698,27 @@
               "id": "skchr_bgsnow_1",
               "name": "抑扬格",
               "level": 4,
-              "handler": "unavailable",
-              "supported": false
+              "handler": "permanent",
+              "supported": true
             },
             {
               "id": "skchr_bgsnow_2",
               "name": "点题",
               "level": 4,
-              "handler": "unavailable",
-              "supported": false
+              "handler": "instant",
+              "supported": true
             },
             {
               "id": "skchr_bgsnow_3",
               "name": "锐笔速写",
               "level": 4,
-              "handler": "unavailable",
-              "supported": false
+              "handler": "buff",
+              "supported": true
             }
           ]
         },
         "elite": {
-          "status": "unavailable",
+          "status": "estimate",
           "requestedPhase": 2,
           "phase": 2,
           "level": 60,
@@ -12730,22 +12730,22 @@
               "id": "skchr_bgsnow_1",
               "name": "抑扬格",
               "level": 7,
-              "handler": "unavailable",
-              "supported": false
+              "handler": "permanent",
+              "supported": true
             },
             {
               "id": "skchr_bgsnow_2",
               "name": "点题",
               "level": 7,
-              "handler": "unavailable",
-              "supported": false
+              "handler": "instant",
+              "supported": true
             },
             {
               "id": "skchr_bgsnow_3",
               "name": "锐笔速写",
               "level": 7,
-              "handler": "unavailable",
-              "supported": false
+              "handler": "buff",
+              "supported": true
             }
           ]
         }
@@ -13397,11 +13397,11 @@
         "hits": 1,
         "targets": 1,
         "mode": "attack",
-        "checkedProfile": false
+        "checkedProfile": true
       },
       "states": {
         "initial": {
-          "status": "unavailable",
+          "status": "estimate",
           "requestedPhase": 2,
           "phase": 2,
           "level": 1,
@@ -13413,27 +13413,27 @@
               "id": "skchr_blaze2_1",
               "name": "炙手之援",
               "level": 4,
-              "handler": "unavailable",
-              "supported": false
+              "handler": "buff",
+              "supported": true
             },
             {
               "id": "skchr_blaze2_2",
               "name": "沸血燎原",
               "level": 4,
-              "handler": "unavailable",
-              "supported": false
+              "handler": "buff",
+              "supported": true
             },
             {
               "id": "skchr_blaze2_3",
               "name": "众恶的焚场",
               "level": 4,
-              "handler": "unavailable",
-              "supported": false
+              "handler": "buff",
+              "supported": true
             }
           ]
         },
         "elite": {
-          "status": "unavailable",
+          "status": "estimate",
           "requestedPhase": 2,
           "phase": 2,
           "level": 60,
@@ -13445,22 +13445,22 @@
               "id": "skchr_blaze2_1",
               "name": "炙手之援",
               "level": 7,
-              "handler": "unavailable",
-              "supported": false
+              "handler": "buff",
+              "supported": true
             },
             {
               "id": "skchr_blaze2_2",
               "name": "沸血燎原",
               "level": 7,
-              "handler": "unavailable",
-              "supported": false
+              "handler": "buff",
+              "supported": true
             },
             {
               "id": "skchr_blaze2_3",
               "name": "众恶的焚场",
               "level": 7,
-              "handler": "unavailable",
-              "supported": false
+              "handler": "buff",
+              "supported": true
             }
           ]
         }
@@ -14013,15 +14013,15 @@
       "verification": "data-matched",
       "source": "https://prts.wiki/w/%E8%8D%92%E8%8A%9C%E6%8B%89%E6%99%AE%E5%85%B0%E5%BE%B7",
       "attack": {
-        "type": null,
-        "hits": null,
-        "targets": null,
-        "mode": "complex",
-        "checkedProfile": false
+        "type": "arts",
+        "hits": 1,
+        "targets": 1,
+        "mode": "attack",
+        "checkedProfile": true
       },
       "states": {
         "initial": {
-          "status": "unavailable",
+          "status": "estimate",
           "requestedPhase": 2,
           "phase": 2,
           "level": 1,
@@ -14033,27 +14033,27 @@
               "id": "skchr_whitw2_1",
               "name": "慵怠者悲鸣",
               "level": 4,
-              "handler": "unavailable",
-              "supported": false
+              "handler": "strike",
+              "supported": true
             },
             {
               "id": "skchr_whitw2_2",
               "name": "逐猎狂飙",
               "level": 4,
-              "handler": "unavailable",
-              "supported": false
+              "handler": "buff",
+              "supported": true
             },
             {
               "id": "skchr_whitw2_3",
               "name": "终幕·浩劫",
               "level": 4,
-              "handler": "unavailable",
-              "supported": false
+              "handler": "buff",
+              "supported": true
             }
           ]
         },
         "elite": {
-          "status": "unavailable",
+          "status": "estimate",
           "requestedPhase": 2,
           "phase": 2,
           "level": 60,
@@ -14065,22 +14065,22 @@
               "id": "skchr_whitw2_1",
               "name": "慵怠者悲鸣",
               "level": 7,
-              "handler": "unavailable",
-              "supported": false
+              "handler": "strike",
+              "supported": true
             },
             {
               "id": "skchr_whitw2_2",
               "name": "逐猎狂飙",
               "level": 7,
-              "handler": "unavailable",
-              "supported": false
+              "handler": "buff",
+              "supported": true
             },
             {
               "id": "skchr_whitw2_3",
               "name": "终幕·浩劫",
               "level": 7,
-              "handler": "unavailable",
-              "supported": false
+              "handler": "buff",
+              "supported": true
             }
           ]
         }
@@ -14503,11 +14503,11 @@
         "hits": 1,
         "targets": 1,
         "mode": "attack",
-        "checkedProfile": false
+        "checkedProfile": true
       },
       "states": {
         "initial": {
-          "status": "unavailable",
+          "status": "estimate",
           "requestedPhase": 2,
           "phase": 2,
           "level": 1,
@@ -14519,27 +14519,27 @@
               "id": "skchr_mantra_1",
               "name": "共鸣溃缩",
               "level": 4,
-              "handler": "unavailable",
-              "supported": false
+              "handler": "strike",
+              "supported": true
             },
             {
               "id": "skchr_mantra_2",
               "name": "意识联协",
               "level": 4,
-              "handler": "unavailable",
-              "supported": false
+              "handler": "buff",
+              "supported": true
             },
             {
               "id": "skchr_mantra_3",
               "name": "无言为真",
               "level": 4,
-              "handler": "unavailable",
-              "supported": false
+              "handler": "buff",
+              "supported": true
             }
           ]
         },
         "elite": {
-          "status": "unavailable",
+          "status": "estimate",
           "requestedPhase": 2,
           "phase": 2,
           "level": 60,
@@ -14551,22 +14551,22 @@
               "id": "skchr_mantra_1",
               "name": "共鸣溃缩",
               "level": 7,
-              "handler": "unavailable",
-              "supported": false
+              "handler": "strike",
+              "supported": true
             },
             {
               "id": "skchr_mantra_2",
               "name": "意识联协",
               "level": 7,
-              "handler": "unavailable",
-              "supported": false
+              "handler": "buff",
+              "supported": true
             },
             {
               "id": "skchr_mantra_3",
               "name": "无言为真",
               "level": 7,
-              "handler": "unavailable",
-              "supported": false
+              "handler": "buff",
+              "supported": true
             }
           ]
         }
@@ -16785,6 +16785,1236 @@
             "cycleDps": true
           }
         ]
+      }
+    }
+  ],
+  "expandedOperators": [
+    {
+      "id": "char_129_bluep",
+      "name": "蓝毒",
+      "tier": 2,
+      "source": "https://prts.wiki/w/%E8%93%9D%E6%AF%92",
+      "states": {
+        "initial": {
+          "phase": 1,
+          "level": 60,
+          "skillLevel": 4,
+          "module": null,
+          "moduleLevel": 0,
+          "panel": {
+            "atk": 418,
+            "hp": 953,
+            "def": 104,
+            "res": 5,
+            "interval": 1,
+            "aspd": 100,
+            "sp": 1,
+            "block": 1
+          },
+          "traits": [
+            "garrison_26_a"
+          ],
+          "preset": "skchr_bluep_1",
+          "presetName": "二重射击·自动",
+          "sp": 3,
+          "initialSp": 0,
+          "recovery": "INCREASE_WHEN_ATTACK",
+          "charges": 1,
+          "rawDuration": -1,
+          "normalFrames": 30,
+          "skillFrames": 30,
+          "skillDps": true,
+          "cycleDps": true,
+          "status": "estimate",
+          "skills": [
+            "skchr_bluep_1",
+            "skchr_bluep_2"
+          ]
+        },
+        "elite": {
+          "phase": 2,
+          "level": 55,
+          "skillLevel": 7,
+          "module": "uniequip_002_bluep",
+          "moduleLevel": 1,
+          "panel": {
+            "atk": 504,
+            "hp": 1152,
+            "def": 123,
+            "res": 5,
+            "interval": 1,
+            "aspd": 100,
+            "sp": 1,
+            "block": 1
+          },
+          "traits": [
+            "garrison_26_b"
+          ],
+          "preset": "skchr_bluep_1",
+          "presetName": "二重射击·自动",
+          "sp": 3,
+          "initialSp": 0,
+          "recovery": "INCREASE_WHEN_ATTACK",
+          "charges": 1,
+          "rawDuration": -1,
+          "normalFrames": 27,
+          "skillFrames": 27,
+          "skillDps": true,
+          "cycleDps": true,
+          "status": "estimate",
+          "skills": [
+            "skchr_bluep_1",
+            "skchr_bluep_2"
+          ]
+        }
+      }
+    },
+    {
+      "id": "char_4211_snhunt",
+      "name": "雪猎",
+      "tier": 2,
+      "source": "https://prts.wiki/w/%E9%9B%AA%E7%8C%8E",
+      "states": {
+        "initial": {
+          "phase": 1,
+          "level": 60,
+          "skillLevel": 4,
+          "module": null,
+          "moduleLevel": 0,
+          "panel": {
+            "atk": 799,
+            "hp": 1274,
+            "def": 171,
+            "res": 0,
+            "interval": 1.6,
+            "aspd": 100,
+            "sp": 1,
+            "block": 1
+          },
+          "traits": [
+            "garrison_51_a"
+          ],
+          "preset": "skchr_snhunt_2",
+          "presetName": "风雪连弩",
+          "sp": 20,
+          "initialSp": 7,
+          "recovery": "INCREASE_WITH_TIME",
+          "charges": 1,
+          "rawDuration": 0,
+          "normalFrames": 48,
+          "skillFrames": null,
+          "skillDps": false,
+          "cycleDps": true,
+          "status": "estimate",
+          "skills": [
+            "skchr_snhunt_1",
+            "skchr_snhunt_2"
+          ]
+        },
+        "elite": {
+          "phase": 2,
+          "level": 55,
+          "skillLevel": 7,
+          "module": "uniequip_002_snhunt",
+          "moduleLevel": 1,
+          "panel": {
+            "atk": 931,
+            "hp": 1585,
+            "def": 208,
+            "res": 0,
+            "interval": 1.6,
+            "aspd": 100,
+            "sp": 1,
+            "block": 1
+          },
+          "traits": [
+            "garrison_51_b"
+          ],
+          "preset": "skchr_snhunt_2",
+          "presetName": "风雪连弩",
+          "sp": 14,
+          "initialSp": 7,
+          "recovery": "INCREASE_WITH_TIME",
+          "charges": 2,
+          "rawDuration": 0,
+          "normalFrames": 48,
+          "skillFrames": null,
+          "skillDps": false,
+          "cycleDps": true,
+          "status": "estimate",
+          "skills": [
+            "skchr_snhunt_1",
+            "skchr_snhunt_2"
+          ]
+        }
+      }
+    },
+    {
+      "id": "char_4245_alga",
+      "name": "奥尔佳",
+      "tier": 3,
+      "source": "https://prts.wiki/w/%E5%A5%A5%E5%B0%94%E4%BD%B3",
+      "states": {
+        "initial": {
+          "phase": 2,
+          "level": 1,
+          "skillLevel": 4,
+          "module": null,
+          "moduleLevel": 0,
+          "panel": {
+            "atk": 537,
+            "hp": 1431,
+            "def": 353,
+            "res": 0,
+            "interval": 1.05,
+            "aspd": 100,
+            "sp": 1,
+            "block": 2
+          },
+          "traits": [
+            "garrison_22_a"
+          ],
+          "preset": "skchr_alga_2",
+          "presetName": "只为我的答案",
+          "sp": 32,
+          "initialSp": 10,
+          "recovery": "INCREASE_WITH_TIME",
+          "charges": 1,
+          "rawDuration": 15,
+          "normalFrames": 32,
+          "skillFrames": 32,
+          "skillDps": true,
+          "cycleDps": true,
+          "status": "verified",
+          "skills": [
+            "skchr_alga_1",
+            "skchr_alga_2"
+          ]
+        },
+        "elite": {
+          "phase": 2,
+          "level": 60,
+          "skillLevel": 7,
+          "module": "uniequip_002_alga",
+          "moduleLevel": 1,
+          "panel": {
+            "atk": 614,
+            "hp": 1847,
+            "def": 404,
+            "res": 0,
+            "interval": 1.05,
+            "aspd": 100,
+            "sp": 1,
+            "block": 2
+          },
+          "traits": [
+            "garrison_22_b"
+          ],
+          "preset": "skchr_alga_2",
+          "presetName": "只为我的答案",
+          "sp": 30,
+          "initialSp": 15,
+          "recovery": "INCREASE_WITH_TIME",
+          "charges": 1,
+          "rawDuration": 15,
+          "normalFrames": 32,
+          "skillFrames": 32,
+          "skillDps": true,
+          "cycleDps": true,
+          "status": "verified",
+          "skills": [
+            "skchr_alga_1",
+            "skchr_alga_2"
+          ]
+        }
+      }
+    },
+    {
+      "id": "char_4046_ebnhlz",
+      "name": "黑键",
+      "tier": 4,
+      "source": "https://prts.wiki/w/%E9%BB%91%E9%94%AE",
+      "states": {
+        "initial": {
+          "phase": 2,
+          "level": 1,
+          "skillLevel": 4,
+          "module": null,
+          "moduleLevel": 0,
+          "panel": {
+            "atk": 1134,
+            "hp": 1359,
+            "def": 120,
+            "res": 20,
+            "interval": 3,
+            "aspd": 100,
+            "sp": 1,
+            "block": 1
+          },
+          "traits": [
+            "garrison_08_a"
+          ],
+          "preset": "skchr_ebnhlz_2",
+          "presetName": "荒芜回响",
+          "sp": 15,
+          "initialSp": 0,
+          "recovery": "INCREASE_WITH_TIME",
+          "charges": 1,
+          "rawDuration": -1,
+          "normalFrames": 90,
+          "skillFrames": null,
+          "skillDps": false,
+          "cycleDps": true,
+          "status": "estimate",
+          "skills": [
+            "skchr_ebnhlz_1",
+            "skchr_ebnhlz_2",
+            "skchr_ebnhlz_3"
+          ]
+        },
+        "elite": {
+          "phase": 2,
+          "level": 60,
+          "skillLevel": 7,
+          "module": "uniequip_004_ebnhlz",
+          "moduleLevel": 1,
+          "panel": {
+            "atk": 1310,
+            "hp": 1570,
+            "def": 130,
+            "res": 20,
+            "interval": 3,
+            "aspd": 100,
+            "sp": 1,
+            "block": 1
+          },
+          "traits": [
+            "garrison_08_b"
+          ],
+          "preset": "skchr_ebnhlz_2",
+          "presetName": "荒芜回响",
+          "sp": 14,
+          "initialSp": 0,
+          "recovery": "INCREASE_WITH_TIME",
+          "charges": 1,
+          "rawDuration": -1,
+          "normalFrames": 90,
+          "skillFrames": null,
+          "skillDps": false,
+          "cycleDps": true,
+          "status": "estimate",
+          "skills": [
+            "skchr_ebnhlz_1",
+            "skchr_ebnhlz_2",
+            "skchr_ebnhlz_3"
+          ]
+        }
+      }
+    },
+    {
+      "id": "char_4226_veen",
+      "name": "维伊",
+      "tier": 4,
+      "source": "https://prts.wiki/w/%E7%BB%B4%E4%BC%8A",
+      "states": {
+        "initial": {
+          "phase": 2,
+          "level": 1,
+          "skillLevel": 4,
+          "module": null,
+          "moduleLevel": 0,
+          "panel": {
+            "atk": 1142,
+            "hp": 1215,
+            "def": 108,
+            "res": 20,
+            "interval": 3,
+            "aspd": 100,
+            "sp": 1,
+            "block": 1
+          },
+          "traits": [
+            "garrison_24_a"
+          ],
+          "preset": "skchr_veen_3",
+          "presetName": "“用赤铁铭记”",
+          "sp": 57,
+          "initialSp": 22,
+          "recovery": "INCREASE_WITH_TIME",
+          "charges": 1,
+          "rawDuration": -1,
+          "normalFrames": 78,
+          "skillFrames": 40,
+          "skillDps": true,
+          "cycleDps": true,
+          "status": "estimate",
+          "skills": [
+            "skchr_veen_1",
+            "skchr_veen_2",
+            "skchr_veen_3"
+          ]
+        },
+        "elite": {
+          "phase": 2,
+          "level": 60,
+          "skillLevel": 7,
+          "module": "uniequip_002_veen",
+          "moduleLevel": 1,
+          "panel": {
+            "atk": 1320,
+            "hp": 1404,
+            "def": 117,
+            "res": 20,
+            "interval": 3,
+            "aspd": 100,
+            "sp": 1,
+            "block": 1
+          },
+          "traits": [
+            "garrison_24_b"
+          ],
+          "preset": "skchr_veen_3",
+          "presetName": "“用赤铁铭记”",
+          "sp": 51,
+          "initialSp": 24,
+          "recovery": "INCREASE_WITH_TIME",
+          "charges": 1,
+          "rawDuration": -1,
+          "normalFrames": 78,
+          "skillFrames": 35,
+          "skillDps": true,
+          "cycleDps": true,
+          "status": "estimate",
+          "skills": [
+            "skchr_veen_1",
+            "skchr_veen_2",
+            "skchr_veen_3"
+          ]
+        }
+      }
+    },
+    {
+      "id": "char_4082_qiubai",
+      "name": "仇白",
+      "tier": 4,
+      "source": "https://prts.wiki/w/%E4%BB%87%E7%99%BD",
+      "states": {
+        "initial": {
+          "phase": 2,
+          "level": 1,
+          "skillLevel": 4,
+          "module": null,
+          "moduleLevel": 0,
+          "panel": {
+            "atk": 581,
+            "hp": 1959,
+            "def": 333,
+            "res": 10,
+            "interval": 1.3,
+            "aspd": 100,
+            "sp": 1,
+            "block": 2
+          },
+          "traits": [
+            "garrison_37_a"
+          ],
+          "preset": "skchr_qiubai_3",
+          "presetName": "问雪",
+          "sp": 61,
+          "initialSp": 34,
+          "recovery": "INCREASE_WITH_TIME",
+          "charges": 1,
+          "rawDuration": 30,
+          "normalFrames": 39,
+          "skillFrames": 39,
+          "skillDps": true,
+          "cycleDps": true,
+          "status": "estimate",
+          "skills": [
+            "skchr_qiubai_2",
+            "skchr_qiubai_3"
+          ]
+        },
+        "elite": {
+          "phase": 2,
+          "level": 60,
+          "skillLevel": 7,
+          "module": "uniequip_002_qiubai",
+          "moduleLevel": 1,
+          "panel": {
+            "atk": 672,
+            "hp": 2304,
+            "def": 379,
+            "res": 10,
+            "interval": 1.3,
+            "aspd": 100,
+            "sp": 1,
+            "block": 2
+          },
+          "traits": [
+            "garrison_37_b"
+          ],
+          "preset": "skchr_qiubai_3",
+          "presetName": "问雪",
+          "sp": 58,
+          "initialSp": 38,
+          "recovery": "INCREASE_WITH_TIME",
+          "charges": 1,
+          "rawDuration": 30,
+          "normalFrames": 37,
+          "skillFrames": 37,
+          "skillDps": true,
+          "cycleDps": true,
+          "status": "estimate",
+          "skills": [
+            "skchr_qiubai_2",
+            "skchr_qiubai_3"
+          ]
+        }
+      }
+    },
+    {
+      "id": "char_4058_pepe",
+      "name": "佩佩",
+      "tier": 5,
+      "source": "https://prts.wiki/w/%E4%BD%A9%E4%BD%A9",
+      "states": {
+        "initial": {
+          "phase": 2,
+          "level": 1,
+          "skillLevel": 4,
+          "module": null,
+          "moduleLevel": 0,
+          "panel": {
+            "atk": 1083,
+            "hp": 2223,
+            "def": 328,
+            "res": 0,
+            "interval": 1.8,
+            "aspd": 100,
+            "sp": 1,
+            "block": 2
+          },
+          "traits": [
+            "garrison_49_a",
+            "garrison_237_a"
+          ],
+          "preset": "skchr_pepe_3",
+          "presetName": "时光震荡",
+          "sp": 57,
+          "initialSp": 30,
+          "recovery": "INCREASE_WITH_TIME",
+          "charges": 1,
+          "rawDuration": 40,
+          "normalFrames": 54,
+          "skillFrames": 60,
+          "skillDps": true,
+          "cycleDps": true,
+          "status": "estimate",
+          "skills": [
+            "skchr_pepe_1",
+            "skchr_pepe_2",
+            "skchr_pepe_3"
+          ]
+        },
+        "elite": {
+          "phase": 2,
+          "level": 60,
+          "skillLevel": 7,
+          "module": "uniequip_002_pepe",
+          "moduleLevel": 1,
+          "panel": {
+            "atk": 1220,
+            "hp": 2639,
+            "def": 367,
+            "res": 0,
+            "interval": 1.8,
+            "aspd": 100,
+            "sp": 1,
+            "block": 2
+          },
+          "traits": [
+            "garrison_49_b",
+            "garrison_237_b"
+          ],
+          "preset": "skchr_pepe_3",
+          "presetName": "时光震荡",
+          "sp": 51,
+          "initialSp": 32,
+          "recovery": "INCREASE_WITH_TIME",
+          "charges": 1,
+          "rawDuration": 40,
+          "normalFrames": 54,
+          "skillFrames": 60,
+          "skillDps": true,
+          "cycleDps": true,
+          "status": "estimate",
+          "skills": [
+            "skchr_pepe_1",
+            "skchr_pepe_2",
+            "skchr_pepe_3"
+          ]
+        }
+      }
+    },
+    {
+      "id": "char_1046_sbell2",
+      "name": "圣聆初雪",
+      "tier": 5,
+      "source": "https://prts.wiki/w/%E5%9C%A3%E8%81%86%E5%88%9D%E9%9B%AA",
+      "states": {
+        "initial": {
+          "phase": 2,
+          "level": 1,
+          "skillLevel": 4,
+          "module": null,
+          "moduleLevel": 0,
+          "panel": {
+            "atk": 718,
+            "hp": 1687,
+            "def": 233,
+            "res": 15,
+            "interval": 2,
+            "aspd": 100,
+            "sp": 1,
+            "block": 1
+          },
+          "traits": [
+            "garrison_155_a",
+            "garrison_154_a",
+            "garrison_229_a"
+          ],
+          "preset": "skchr_sbell2_3",
+          "presetName": "群山俯首",
+          "sp": 56,
+          "initialSp": 30,
+          "recovery": "INCREASE_WITH_TIME",
+          "charges": 1,
+          "rawDuration": 35,
+          "normalFrames": 60,
+          "skillFrames": 46,
+          "skillDps": true,
+          "cycleDps": true,
+          "status": "estimate",
+          "skills": [
+            "skchr_sbell2_1",
+            "skchr_sbell2_2",
+            "skchr_sbell2_3"
+          ]
+        },
+        "elite": {
+          "phase": 2,
+          "level": 60,
+          "skillLevel": 7,
+          "module": "uniequip_002_sbell2",
+          "moduleLevel": 1,
+          "panel": {
+            "atk": 796,
+            "hp": 1933,
+            "def": 254,
+            "res": 15,
+            "interval": 2,
+            "aspd": 100,
+            "sp": 1,
+            "block": 1
+          },
+          "traits": [
+            "garrison_155_b",
+            "garrison_154_b",
+            "garrison_229_b"
+          ],
+          "preset": "skchr_sbell2_3",
+          "presetName": "群山俯首",
+          "sp": 53,
+          "initialSp": 35,
+          "recovery": "INCREASE_WITH_TIME",
+          "charges": 1,
+          "rawDuration": 35,
+          "normalFrames": 60,
+          "skillFrames": 46,
+          "skillDps": true,
+          "cycleDps": true,
+          "status": "estimate",
+          "skills": [
+            "skchr_sbell2_1",
+            "skchr_sbell2_2",
+            "skchr_sbell2_3"
+          ]
+        }
+      }
+    },
+    {
+      "id": "char_1045_svash2",
+      "name": "凛御银灰",
+      "tier": 5,
+      "source": "https://prts.wiki/w/%E5%87%9B%E5%BE%A1%E9%93%B6%E7%81%B0",
+      "states": {
+        "initial": {
+          "phase": 2,
+          "level": 1,
+          "skillLevel": 4,
+          "module": null,
+          "moduleLevel": 0,
+          "panel": {
+            "atk": 507,
+            "hp": 1552,
+            "def": 317,
+            "res": 15,
+            "interval": 1.2,
+            "aspd": 100,
+            "sp": 1,
+            "block": 2
+          },
+          "traits": [
+            "garrison_226_a",
+            "garrison_227_a"
+          ],
+          "preset": "skchr_svash2_3",
+          "presetName": "变革已至",
+          "sp": 55,
+          "initialSp": 39,
+          "recovery": "INCREASE_WITH_TIME",
+          "charges": 1,
+          "rawDuration": 48,
+          "normalFrames": 36,
+          "skillFrames": 36,
+          "skillDps": true,
+          "cycleDps": true,
+          "status": "estimate",
+          "skills": [
+            "skchr_svash2_2",
+            "skchr_svash2_3"
+          ]
+        },
+        "elite": {
+          "phase": 2,
+          "level": 60,
+          "skillLevel": 7,
+          "module": "uniequip_002_svash2",
+          "moduleLevel": 1,
+          "panel": {
+            "atk": 581,
+            "hp": 1994,
+            "def": 370,
+            "res": 15,
+            "interval": 1.2,
+            "aspd": 100,
+            "sp": 1,
+            "block": 2
+          },
+          "traits": [
+            "garrison_226_b",
+            "garrison_228_b"
+          ],
+          "preset": "skchr_svash2_3",
+          "presetName": "变革已至",
+          "sp": 55,
+          "initialSp": 42,
+          "recovery": "INCREASE_WITH_TIME",
+          "charges": 1,
+          "rawDuration": 48,
+          "normalFrames": 36,
+          "skillFrames": 36,
+          "skillDps": true,
+          "cycleDps": true,
+          "status": "estimate",
+          "skills": [
+            "skchr_svash2_2",
+            "skchr_svash2_3"
+          ]
+        }
+      }
+    },
+    {
+      "id": "char_4037_demetr",
+      "name": "贝洛内",
+      "tier": 5,
+      "source": "https://prts.wiki/w/%E8%B4%9D%E6%B4%9B%E5%86%85",
+      "states": {
+        "initial": {
+          "phase": 2,
+          "level": 1,
+          "skillLevel": 4,
+          "module": null,
+          "moduleLevel": 0,
+          "panel": {
+            "atk": 490,
+            "hp": 2152,
+            "def": 298,
+            "res": 0,
+            "interval": 0.78,
+            "aspd": 100,
+            "sp": 1,
+            "block": 1
+          },
+          "traits": [
+            "garrison_78_a"
+          ],
+          "preset": "skchr_demetr_2",
+          "presetName": "军师的手段",
+          "sp": 29,
+          "initialSp": 14,
+          "recovery": "INCREASE_WITH_TIME",
+          "charges": 1,
+          "rawDuration": 15,
+          "normalFrames": 23,
+          "skillFrames": 17,
+          "skillDps": true,
+          "cycleDps": true,
+          "status": "estimate",
+          "skills": [
+            "skchr_demetr_1",
+            "skchr_demetr_2",
+            "skchr_demetr_3"
+          ]
+        },
+        "elite": {
+          "phase": 2,
+          "level": 60,
+          "skillLevel": 7,
+          "module": "uniequip_002_demetr",
+          "moduleLevel": 1,
+          "panel": {
+            "atk": 566,
+            "hp": 2466,
+            "def": 336,
+            "res": 0,
+            "interval": 0.78,
+            "aspd": 100,
+            "sp": 1,
+            "block": 1
+          },
+          "traits": [
+            "garrison_78_b"
+          ],
+          "preset": "skchr_demetr_2",
+          "presetName": "军师的手段",
+          "sp": 26,
+          "initialSp": 14,
+          "recovery": "INCREASE_WITH_TIME",
+          "charges": 1,
+          "rawDuration": 18,
+          "normalFrames": 21,
+          "skillFrames": 14,
+          "skillDps": true,
+          "cycleDps": true,
+          "status": "estimate",
+          "skills": [
+            "skchr_demetr_1",
+            "skchr_demetr_2",
+            "skchr_demetr_3"
+          ]
+        }
+      }
+    },
+    {
+      "id": "char_1019_siege2",
+      "name": "维娜·维多利亚",
+      "tier": 5,
+      "source": "https://prts.wiki/w/%E7%BB%B4%E5%A8%9C%C2%B7%E7%BB%B4%E5%A4%9A%E5%88%A9%E4%BA%9A",
+      "states": {
+        "initial": {
+          "phase": 2,
+          "level": 1,
+          "skillLevel": 4,
+          "module": null,
+          "moduleLevel": 0,
+          "panel": {
+            "atk": 546,
+            "hp": 2200,
+            "def": 348,
+            "res": 15,
+            "interval": 1.25,
+            "aspd": 100,
+            "sp": 1,
+            "block": 1
+          },
+          "traits": [
+            "garrison_86_a"
+          ],
+          "preset": "skchr_siege2_3",
+          "presetName": "俱以我之名",
+          "sp": 65,
+          "initialSp": 25,
+          "recovery": "INCREASE_WITH_TIME",
+          "charges": 1,
+          "rawDuration": 25,
+          "normalFrames": 38,
+          "skillFrames": 30,
+          "skillDps": true,
+          "cycleDps": true,
+          "status": "estimate",
+          "skills": [
+            "skchr_siege2_1",
+            "skchr_siege2_2",
+            "skchr_siege2_3"
+          ]
+        },
+        "elite": {
+          "phase": 2,
+          "level": 60,
+          "skillLevel": 7,
+          "module": "uniequip_002_siege2",
+          "moduleLevel": 1,
+          "panel": {
+            "atk": 632,
+            "hp": 2661,
+            "def": 396,
+            "res": 15,
+            "interval": 1.25,
+            "aspd": 100,
+            "sp": 1,
+            "block": 1
+          },
+          "traits": [
+            "garrison_86_b"
+          ],
+          "preset": "skchr_siege2_3",
+          "presetName": "俱以我之名",
+          "sp": 60,
+          "initialSp": 30,
+          "recovery": "INCREASE_WITH_TIME",
+          "charges": 1,
+          "rawDuration": 25,
+          "normalFrames": 38,
+          "skillFrames": 30,
+          "skillDps": true,
+          "cycleDps": true,
+          "status": "estimate",
+          "skills": [
+            "skchr_siege2_1",
+            "skchr_siege2_2",
+            "skchr_siege2_3"
+          ]
+        }
+      }
+    },
+    {
+      "id": "char_4055_bgsnow",
+      "name": "鸿雪",
+      "tier": 5,
+      "source": "https://prts.wiki/w/%E9%B8%BF%E9%9B%AA",
+      "states": {
+        "initial": {
+          "phase": 2,
+          "level": 1,
+          "skillLevel": 4,
+          "module": null,
+          "moduleLevel": 0,
+          "panel": {
+            "atk": 674,
+            "hp": 1369,
+            "def": 140,
+            "res": 0,
+            "interval": 1.6,
+            "aspd": 100,
+            "sp": 1,
+            "block": 1
+          },
+          "traits": [
+            "garrison_47_a"
+          ],
+          "preset": "skchr_bgsnow_2",
+          "presetName": "点题",
+          "sp": 11,
+          "initialSp": 3,
+          "recovery": "INCREASE_WITH_TIME",
+          "charges": 2,
+          "rawDuration": -1,
+          "normalFrames": 48,
+          "skillFrames": null,
+          "skillDps": false,
+          "cycleDps": true,
+          "status": "estimate",
+          "skills": [
+            "skchr_bgsnow_1",
+            "skchr_bgsnow_2",
+            "skchr_bgsnow_3"
+          ]
+        },
+        "elite": {
+          "phase": 2,
+          "level": 60,
+          "skillLevel": 7,
+          "module": "uniequip_003_bgsnow",
+          "moduleLevel": 1,
+          "panel": {
+            "atk": 808,
+            "hp": 1656,
+            "def": 175,
+            "res": 0,
+            "interval": 1.6,
+            "aspd": 100,
+            "sp": 1,
+            "block": 1
+          },
+          "traits": [
+            "garrison_47_b"
+          ],
+          "preset": "skchr_bgsnow_2",
+          "presetName": "点题",
+          "sp": 10,
+          "initialSp": 6,
+          "recovery": "INCREASE_WITH_TIME",
+          "charges": 2,
+          "rawDuration": -1,
+          "normalFrames": 48,
+          "skillFrames": null,
+          "skillDps": false,
+          "cycleDps": true,
+          "status": "estimate",
+          "skills": [
+            "skchr_bgsnow_1",
+            "skchr_bgsnow_2",
+            "skchr_bgsnow_3"
+          ]
+        }
+      }
+    },
+    {
+      "id": "char_1040_blaze2",
+      "name": "烛煌",
+      "tier": 6,
+      "source": "https://prts.wiki/w/%E7%83%9B%E7%85%8C",
+      "states": {
+        "initial": {
+          "phase": 2,
+          "level": 1,
+          "skillLevel": 4,
+          "module": null,
+          "moduleLevel": 0,
+          "panel": {
+            "atk": 556,
+            "hp": 1206,
+            "def": 108,
+            "res": 15,
+            "interval": 1.6,
+            "aspd": 100,
+            "sp": 1,
+            "block": 1
+          },
+          "traits": [
+            "garrison_41_a"
+          ],
+          "preset": "skchr_blaze2_3",
+          "presetName": "众恶的焚场",
+          "sp": 37,
+          "initialSp": 13,
+          "recovery": "INCREASE_WITH_TIME",
+          "charges": 1,
+          "rawDuration": -1,
+          "normalFrames": 48,
+          "skillFrames": 9,
+          "skillDps": true,
+          "cycleDps": true,
+          "status": "estimate",
+          "skills": [
+            "skchr_blaze2_1",
+            "skchr_blaze2_2",
+            "skchr_blaze2_3"
+          ]
+        },
+        "elite": {
+          "phase": 2,
+          "level": 60,
+          "skillLevel": 7,
+          "module": "uniequip_002_blaze2",
+          "moduleLevel": 3,
+          "panel": {
+            "atk": 626,
+            "hp": 1472,
+            "def": 123,
+            "res": 15,
+            "interval": 1.6,
+            "aspd": 100,
+            "sp": 1,
+            "block": 1
+          },
+          "traits": [
+            "garrison_41_b"
+          ],
+          "preset": "skchr_blaze2_3",
+          "presetName": "众恶的焚场",
+          "sp": 34,
+          "initialSp": 16,
+          "recovery": "INCREASE_WITH_TIME",
+          "charges": 1,
+          "rawDuration": -1,
+          "normalFrames": 48,
+          "skillFrames": 9,
+          "skillDps": true,
+          "cycleDps": true,
+          "status": "estimate",
+          "skills": [
+            "skchr_blaze2_1",
+            "skchr_blaze2_2",
+            "skchr_blaze2_3"
+          ]
+        }
+      }
+    },
+    {
+      "id": "char_1038_whitw2",
+      "name": "荒芜拉普兰德",
+      "tier": 6,
+      "source": "https://prts.wiki/w/%E8%8D%92%E8%8A%9C%E6%8B%89%E6%99%AE%E5%85%B0%E5%BE%B7",
+      "states": {
+        "initial": {
+          "phase": 2,
+          "level": 1,
+          "skillLevel": 4,
+          "module": null,
+          "moduleLevel": 0,
+          "panel": {
+            "atk": 287,
+            "hp": 1142,
+            "def": 98,
+            "res": 20,
+            "interval": 1.3,
+            "aspd": 100,
+            "sp": 1,
+            "block": 1
+          },
+          "traits": [
+            "garrison_79_a"
+          ],
+          "preset": "skchr_whitw2_3",
+          "presetName": "终幕·浩劫",
+          "sp": 69,
+          "initialSp": 38,
+          "recovery": "INCREASE_WITH_TIME",
+          "charges": 1,
+          "rawDuration": 40,
+          "normalFrames": 39,
+          "skillFrames": 39,
+          "skillDps": true,
+          "cycleDps": true,
+          "status": "estimate",
+          "skills": [
+            "skchr_whitw2_1",
+            "skchr_whitw2_2",
+            "skchr_whitw2_3"
+          ]
+        },
+        "elite": {
+          "phase": 2,
+          "level": 60,
+          "skillLevel": 7,
+          "module": "uniequip_002_whitw2",
+          "moduleLevel": 3,
+          "panel": {
+            "atk": 323,
+            "hp": 1381,
+            "def": 111,
+            "res": 20,
+            "interval": 1.3,
+            "aspd": 100,
+            "sp": 1,
+            "block": 1
+          },
+          "traits": [
+            "garrison_79_b"
+          ],
+          "preset": "skchr_whitw2_3",
+          "presetName": "终幕·浩劫",
+          "sp": 63,
+          "initialSp": 38,
+          "recovery": "INCREASE_WITH_TIME",
+          "charges": 1,
+          "rawDuration": 40,
+          "normalFrames": 39,
+          "skillFrames": 35,
+          "skillDps": true,
+          "cycleDps": true,
+          "status": "estimate",
+          "skills": [
+            "skchr_whitw2_1",
+            "skchr_whitw2_2",
+            "skchr_whitw2_3"
+          ]
+        }
+      }
+    },
+    {
+      "id": "char_4204_mantra",
+      "name": "真言",
+      "tier": 6,
+      "source": "https://prts.wiki/w/%E7%9C%9F%E8%A8%80",
+      "states": {
+        "initial": {
+          "phase": 2,
+          "level": 1,
+          "skillLevel": 4,
+          "module": null,
+          "moduleLevel": 0,
+          "panel": {
+            "atk": 583,
+            "hp": 1071,
+            "def": 107,
+            "res": 15,
+            "interval": 1.6,
+            "aspd": 100,
+            "sp": 1,
+            "block": 1
+          },
+          "traits": [
+            "garrison_48_a"
+          ],
+          "preset": "skchr_mantra_3",
+          "presetName": "无言为真",
+          "sp": 52,
+          "initialSp": 24,
+          "recovery": "INCREASE_WITH_TIME",
+          "charges": 1,
+          "rawDuration": 40,
+          "normalFrames": 48,
+          "skillFrames": 48,
+          "skillDps": true,
+          "cycleDps": true,
+          "status": "estimate",
+          "skills": [
+            "skchr_mantra_1",
+            "skchr_mantra_2",
+            "skchr_mantra_3"
+          ]
+        },
+        "elite": {
+          "phase": 2,
+          "level": 60,
+          "skillLevel": 7,
+          "module": "uniequip_002_mantra",
+          "moduleLevel": 3,
+          "panel": {
+            "atk": 657,
+            "hp": 1308,
+            "def": 122,
+            "res": 15,
+            "interval": 1.6,
+            "aspd": 100,
+            "sp": 1,
+            "block": 1
+          },
+          "traits": [
+            "garrison_48_b"
+          ],
+          "preset": "skchr_mantra_3",
+          "presetName": "无言为真",
+          "sp": 46,
+          "initialSp": 26,
+          "recovery": "INCREASE_WITH_TIME",
+          "charges": 1,
+          "rawDuration": 40,
+          "normalFrames": 48,
+          "skillFrames": 48,
+          "skillDps": true,
+          "cycleDps": true,
+          "status": "estimate",
+          "skills": [
+            "skchr_mantra_1",
+            "skchr_mantra_2",
+            "skchr_mantra_3"
+          ]
+        }
       }
     }
   ]

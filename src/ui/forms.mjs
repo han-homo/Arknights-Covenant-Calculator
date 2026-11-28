@@ -139,7 +139,7 @@ export function operatorForm(db, config, path, withGear = true) {
   const measurements = '<div class="fields two">' +
     inputField("普攻循环帧", path + ".normalFrames", config.normalFrames, { max: 3600, step: 1 }) +
     inputField("技能循环帧", path + ".skillFrames", config.skillFrames, { max: 3600, step: 1 }) +
-    '</div><p class="sub">0 使用自动对齐。填入实测循环帧后，该窗口使用填入值。固定节奏技能按资料结算。</p>';
+    '</div><p class="sub">0 使用自动对齐。填入实测循环帧以覆盖攻速推算。瞬发技能可用此项定义技能 DPS 的观测窗口。固定节奏按资料结算。</p>';
   return role + '<div class="fields">' +
     selectField("选择干员", path + ".operator", config.operator, operatorOptions(db, config.operator)) +
     segment([["initial", "初始"], ["elite", "精锐"]], path + ".state", config.state, true) +
@@ -251,7 +251,19 @@ export function assumptionEditor(env, path) {
   const special = fields([
     ["wisdelSummons", "魂灵之影可接敌上限", { min: 0, max: 3, step: 1 }],
     ["waveHits", "塔露拉每波簇火命中数", { min: 1, max: 13, step: 1 }],
-  ]) + checkbox("另有狙击干员在场", ap + "sniperAlly", a.sniperAlly);
+    ["initialEnergy", "维伊／黑键静态首轮或部署存能", { min: 0, max: 9, step: 1 }],
+    ["trapHits", "黑键每次部署可引爆的残影数", { min: 0, max: 5, step: 1 }],
+    ["actorHpRatio", "干员剩余生命比例", { min: 0, max: 1, step: 0.01 }],
+    ["targetHpRatio", "目标剩余生命比例", { min: 0, max: 1, step: 0.01 }],
+    ["burnBreakAt", "外部灼燃爆发秒数（-1 关闭）", { min: -1, max: 900, step: 0.1 }],
+  ]) + '<div class="fields two">' +
+    checkbox("另有狙击干员在场", ap + "sniperAlly", a.sniperAlly) +
+    checkbox("雪猎目标不移动", ap + "stillTarget", a.stillTarget) +
+    checkbox("计入黄金盟誓或打字机", ap + "seasonToken", a.seasonToken) +
+    checkbox("打字机邻近鸿雪", ap + "writerAdjacent", a.writerAdjacent) +
+    checkbox("目标在鸿雪正前三格", ap + "closeLine", a.closeLine) +
+    checkbox("目标来自真言最近入口", ap + "mantraEntrance", a.mantraEntrance) +
+    checkbox("目标持续处于烛煌灼烧地段", ap + "blazeTerrain", a.blazeTerrain) + "</div>";
   const mods = fields([["atkFlat", "攻击直接加算", { min: -1000000 }], ["atkRate", "攻击直接乘算比例", { min: -1 }],
     ["atkFinalAdd", "攻击最终加算", { min: -1000000 }], ["atkFactor", "攻击最终乘算倍率"],
     ["aspdAdd", "攻速加算", { min: -1000 }], ["speedScale", "攻速最终倍率"],

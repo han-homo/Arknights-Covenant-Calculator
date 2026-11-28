@@ -195,7 +195,7 @@ export function rankingPage(db, ui) {
       if (rank.bond) scenario.bonds[rank.bond] = { count: rank.count, permanent: levelsNow,
         temporary: env.bonds[rank.bond]?.temporary ?? 0 };
       const config = { operator: op.id, state: rank.state, skill: "default", module: "default", equipment: [] };
-      const report = calculate(db, config, scenario, { fast: true });
+      const report = calculate(db, config, scenario, { fast: true, cumulative: ui.rank.metric === "cumulative" });
       if (report.status === "healing") {
         if (levelsNow === levels[0]) treatment++;
       } else if (report.status !== "verified" || !Number.isFinite(readMetric(report, rank.metric))) {

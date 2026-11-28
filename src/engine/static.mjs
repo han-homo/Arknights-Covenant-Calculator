@@ -1,7 +1,8 @@
-import { EVENT, EPSILON, attacksInWindow, frameTime, modifier } from "./rules.mjs";
+import { COMBAT_FPS, EVENT, EPSILON, attackTiming, attacksInWindow, frameTime, modifier } from "./rules.mjs";
 import { addBattleLayers, procPackets, safeExternalSources, startSupportedBondBuffs } from "./combat-effects.mjs";
 import { combatFrame, combatRuntime, packetResults, packetsForAttack, attackPacketsForTarget } from "./operators.mjs";
 import { priorityDuration, priorityImpacts, wisdelCenters, wisdelShadow } from "./priority.mjs";
+import { summonOutput, timingSlots, trapImpact } from "./season-output.mjs";
 
 export function estimateDuration(ctx, model, frame) {
   if (model.script && frame) return priorityDuration(frame);
@@ -16,6 +17,14 @@ export function estimateDuration(ctx, model, frame) {
     return frameTime(elapsed + deathDelay);
   }
   return model.duration > 0 ? frameTime(model.duration) : model.duration;
+}
+
+function regularAttackRate(frame) {
+  const hunter = frame.fx.hunter;
+  const rate = frame.timing.perSecond;
+  if (!hunter) return rate;
+  const rounds = hunter.extra + 1;
+  return rounds / (rounds * frame.interval + frameTime(hunter.interval));
 }
 
 export function skillRecovery(source, frame, first = false) {
@@ -33,7 +42,7 @@ export function skillRecovery(source, frame, first = false) {
   const upfront = first ? source.initialSp + frame.fx.initialSp : 0;
   const needed = states.reduce((sum, [prob, sp]) => sum + prob * Math.max(0, cost - upfront - sp), 0);
   const increment = source.spIncrement > 0 ? source.spIncrement : 1;
-  const attackRate = frame.specs.enabled ? frame.timing.perSecond : 0;
+  const attackRate = frame.specs.enabled ? regularAttackRate(frame) : 0;
   const recurring = frame.fx.periodicSp;
   const talentProc = frame.fx.logosProc;
   const additional = (frame.fx.spPerAttack ?? 0) + (talentProc?.count ?? 0) * (talentProc?.prob ?? 0) * (talentProc?.grantsSp ?? 0);
@@ -84,7 +93,13 @@ export function staticHits(frame, options = {}) {
       for (const result of append(packet)) {
         perTarget.push(result);
         if (!(result.amount > 0)) continue;
-        const events = options.nonAttack ? [EVENT.DAMAGE] : [EVENT.HIT, EVENT.DAMAGE];
+        if (packet.injuryRatio) perTarget.push(...append({ type: "injury", fixed: result.amount * packet.injuryRatio,
+          injuryKind: "burn", label: packet.label + " · 损伤", derived: true, noCrit: true }));
+        if (options.label === "旧日残影" && frame.ctx.moduleBase.ep_damage_ratio) perTarget.push(...append({
+          type: "injury", fixed: result.amount * frame.ctx.moduleBase.ep_damage_ratio, injuryKind: "dark",
+          label: frame.ctx.armor.name, derived: true, noCrit: true,
+        }));
+        const events = packet.nonAttack ? [EVENT.DAMAGE] : [EVENT.HIT, EVENT.DAMAGE];
         for (const event of events) for (const extra of procPackets(frame, event, result, undefined, proc => !proc.beforeHit)) {
           const sub = append(extra);
           if (extra.uniform) uniformRows.push(...sub);
@@ -128,9 +143,9 @@ function staticDots(frame, hits, interval) {
 
 function attackSummary(frame, enabled = frame.specs.enabled) {
   const hits = enabled ? staticHits(frame) : { hit: 0, totalHit: 0, rows: [], allRows: [], targetHits: [] };
-  const dots = staticDots(frame, hits, frame.interval);
+  const rate = regularAttackRate(frame);
+  const dots = staticDots(frame, hits, 1 / rate);
   const dot = dots.filter(row => row.index === 0).reduce((sum, row) => sum + row.amount, 0);
-  const rate = frame.timing.perSecond;
   const direct = hits.allRows.map(row => ({ ...row, amount: row.amount * rate }));
   const dps = hits.hit * rate + dot;
   return { ...hits, atk: frame.attrs.atk, aspd: frame.attrs.aspd, interval: frame.interval,
@@ -181,21 +196,57 @@ function reactiveSummary(frame) {
     composition: pulse.allRows.map(row => ({ ...row, amount: row.amount * chance / duration })), frame };
 }
 
+function discreteAttackWindow(ctx, frame, duration) {
+  const rows = [];
+  const allRows = [];
+  let first;
+  let attacks = 0;
+  const start = frame.ctx.time;
+  let birdFrailUntil = 0;
+  for (let offset = frameTime((frame.model.scatter ?? 0) + ctx.assumptions.firstAttack); offset < duration - EPSILON;) {
+    const runtime = { ...frame.ctx.rt, skillAttacks: attacks, defStackCount: attacks + 1, droneStacks: attacks, birdFrailUntil };
+    const step = combatFrame(ctx, runtime, start + offset, true);
+    const hit = staticHits(step);
+    if (step.model.birdFrail) birdFrailUntil = start + offset + step.model.fragileTime;
+    first ??= hit;
+    rows.push(...hit.rows);
+    allRows.push(...hit.allRows);
+    offset = frameTime(offset + step.interval);
+    attacks++;
+  }
+  return { hit: first?.hit ?? 0, totalHit: first?.totalHit ?? 0, rows, allRows, attacks };
+}
+
+function summonHits(ctx, frame, duration) {
+  const unit = summonOutput(ctx, frame.model);
+  if (!unit) return [];
+  const timing = attackTiming(unit.interval, unit.aspd);
+  const attacks = unit.hits || timingSlots(Math.min(unit.life, duration), timing.seconds, ctx.assumptions.firstAttack).length;
+  const packet = { type: unit.type, atk: unit.atk, scale: unit.scale, label: unit.name, noSource: true, source: unit.name };
+  const withDebuff = unit.debuff ? { ...frame, damageEffects: { ...frame.damageEffects, defMods: [...frame.damageEffects.defMods,
+    modifier("def", "scale", unit.debuff.rate, "弱点速记", frame.op.source)] } } : frame;
+  return Array.from({ length: attacks }, (_, index) => packetResults(index > 0 ? withDebuff : frame, packet)).flat();
+}
+
 function burstSummary(ctx, frame, duration) {
   const kind = frame.model.kind;
   const model = frame.model;
-  if (kind === "unavailable" || kind === "none" || ctx.profile.mode === "complex" || ctx.profile.mode === "healing") return null;
+  if (kind === "stockAmmo" || frame.model.mystic || kind === "unavailable" || kind === "none" || ctx.profile.mode === "complex" || ctx.profile.mode === "healing") return null;
   if (model.script) return scriptedSummary(ctx, frame, duration);
   if (kind === "reactive") return reactiveSummary(frame);
   const opening = model.opening ? staticHits(frame, model.opening) : { hit: 0, totalHit: 0, rows: [], allRows: [] };
   if (kind === "instant" || kind === "strike" || kind === "sequence") {
     const all = kind === "sequence" ? model.sequence.map(step => staticHits(frame, step)) :
-      model.noDamage ? [] : [staticHits(frame, { nonAttack: kind === "instant" })];
+      model.noDamage ? [] : [staticHits(frame, model.trap ? trapImpact(ctx, frame.ctx.rt.casts === 1 ? Math.min(3, ctx.assumptions.initialEnergy) +
+        Number((ctx.enemy.elite || ctx.enemy.boss) && ctx.assumptions.initialEnergy > 3) : 0) :
+        { nonAttack: kind === "instant" && !model.writerCycle })];
+    const token = summonHits(ctx, frame, duration);
+    if (token.length) all.push({ hit: sumHp(token), totalHit: sumHp(token), rows: token, allRows: token });
     if (model.opening) all.push(opening);
     const hit = all.reduce((sum, step) => sum + step.hit, 0);
     const total = all.reduce((sum, step) => sum + step.totalHit, 0);
     const active = kind === "strike" ? frame.interval : kind === "sequence" ? duration : 0;
-    const dpsWindow = model.impactWindow ?? active;
+    const dpsWindow = model.impactWindow ?? (kind === "instant" ? ctx.measuredFrames.skill / COMBAT_FPS : active);
     return { atk: frame.attrs.atk, aspd: frame.attrs.aspd, interval: frame.interval, hit, totalHit: total,
       dps: dpsWindow > 0 ? hit / dpsWindow : null, totalDps: dpsWindow > 0 ? total / dpsWindow : null, dpsWindow,
       damage: hit, totalDamage: total, duration: active, rows: all.flatMap(step => step.rows),
@@ -205,10 +256,21 @@ function burstSummary(ctx, frame, duration) {
   const active = model.kind === "permanent" || duration < 0 ? Infinity : duration;
   const hasWindow = Number.isFinite(active) && frame.specs.enabled;
   const firstAttack = ctx.assumptions.firstAttack;
-  const attacks = hasWindow ? attacksInWindow(active, firstAttack, frame.timing.frames) : null;
+  const varying = hasWindow && model.changingAttack ? discreteAttackWindow(ctx, frame, active) : null;
+  const attacks = varying?.attacks ?? (hasWindow ? attacksInWindow(active, firstAttack, frame.timing.frames) : null);
   const difference = hasWindow ? attacks - active * frame.timing.perSecond : 0;
   let extraDamage = difference * result.hit;
   let totalExtraDamage = difference * result.totalHit;
+  if (varying) {
+    result.hit = varying.hit;
+    result.totalHit = varying.totalHit;
+    result.rows = varying.rows;
+    result.dps = sumHp(varying.rows) / active;
+    result.totalDps = sumHp(varying.allRows) / active;
+    result.composition = varying.allRows.map(row => ({ ...row, amount: row.amount / active }));
+    extraDamage = 0;
+    totalExtraDamage = 0;
+  }
   if (model.overloadScale && duration > 0) {
     const half = frameTime(duration / 2);
     const overload = attackSummary(combatFrame(ctx, frame.ctx.rt, (frame.ctx.rt.castAt ?? frame.ctx.time) + half, true));
@@ -227,13 +289,37 @@ function burstSummary(ctx, frame, duration) {
   }
   if (model.tick) {
     const pulse = staticHits(frame, model.tick);
-    const overlap = ctx.assumptions.summonOverlap ? 1 + Math.min(15, duration) / duration : 1;
+    const overlap = !model.tick.noOverlap && ctx.assumptions.summonOverlap ? 1 + Math.min(15, duration) / duration : 1;
     result.hit = pulse.hit;
     result.totalHit = pulse.totalHit;
-    result.dps += pulse.hit / model.tick.every * overlap;
-    result.totalDps += pulse.totalHit / model.tick.every * overlap;
+    const start = model.tick.every + (model.scatter ?? (model.groundBurn ? firstAttack : 0));
+    const rate = model.tick.noOverlap ? timingSlots(active, model.tick.every, start).length / active : overlap / model.tick.every;
+    result.dps += pulse.hit * rate;
+    result.totalDps += pulse.totalHit * rate;
     result.rows.push(...pulse.rows);
-    result.composition.push(...pulse.allRows.map(row => ({ ...row, amount: row.amount / model.tick.every * overlap })));
+    result.composition.push(...pulse.allRows.map(row => ({ ...row, amount: row.amount * rate })));
+  }
+  if (duration > 0 && Number.isFinite(duration)) {
+    const pulses = [model.prelude, model.closing].filter(Boolean).map(options => staticHits(frame, options));
+    const token = summonHits(ctx, frame, duration);
+    if (token.length) pulses.push({ hit: sumHp(token), totalHit: sumHp(token), rows: token, allRows: token });
+    if (model.neuro) {
+      const neuro = model.neuro;
+      const grants = Math.min(neuro.triggers, 1 + ctx.assumptions.teamCasts);
+      const carried = frame.ctx.rt.casts > 1 && ctx.assumptions.incomingEvery === 0 ?
+        neuro.cap : Number(ctx.assumptions.mantraEntrance);
+      const excess = Math.max(0, grants * neuro.grant + carried - neuro.cap);
+      const waves = Math.min(excess, timingSlots(duration, neuro.every, 0).length);
+      const victims = Math.min(ctx.enemy.targets, neuro.jump + 1);
+      if (waves) pulses.push(staticHits(frame, { type: "element", scale: neuro.scale, targets: victims,
+        hits: waves * victims, nonAttack: true, label: "无言为真 · 麻痹溢出" }));
+    }
+    for (const pulse of pulses) {
+      result.dps += pulse.hit / duration;
+      result.totalDps += pulse.totalHit / duration;
+      result.rows.push(...pulse.rows);
+      result.composition.push(...pulse.allRows.map(row => ({ ...row, amount: row.amount / duration })));
+    }
   }
   if (model.opening && duration > 0) {
     result.dps += opening.hit / duration;
@@ -268,7 +354,7 @@ function integrateStatic(windows, until) {
   return { primary, total };
 }
 
-function makeStaticWindows(ctx, normal, skill, second, warmup, recharge, recovered = normal) {
+function makeStaticWindows(ctx, normal, skill, followups, warmup, recharge, recovered = normal) {
   const seconds = ctx.assumptions.seconds;
   const windows = [];
   const add = (start, end, profile) => {
@@ -285,7 +371,7 @@ function makeStaticWindows(ctx, normal, skill, second, warmup, recharge, recover
   let time = warmup;
   let iteration = 0;
   while (time <= seconds + EPSILON && iteration < 30000) {
-    const current = iteration > 0 && second ? second : skill;
+    const current = followups[Math.min(iteration - 1, followups.length - 1)] ?? skill;
     if (type === "instant") {
       windows.push({ at: time, start: time, end: time, primary: 0, total: 0,
         amount: current.damage, totalAmount: current.totalDamage });
@@ -310,7 +396,8 @@ function makeStaticWindows(ctx, normal, skill, second, warmup, recharge, recover
 
 export function staticComparison(ctx, withCurve = true) {
   const time = ctx.assumptions.deployAt + ctx.assumptions.snapshot;
-  const normalRuntime = combatRuntime({ theory: true, offAt: ctx.assumptions.deployAt });
+  const normalRuntime = combatRuntime({ theory: true, offAt: ctx.assumptions.deployAt,
+    defStackCount: ctx.profile.code === "demetr" ? ctx.talents[0]?.params["attack@limited_stack_cnt"] : undefined });
   addBattleLayers(ctx, normalRuntime, EVENT.DEPLOY);
   startSupportedBondBuffs(ctx, normalRuntime, ctx.assumptions.deployAt, true);
   if (ctx.assumptions.snapshot > 0) {
@@ -330,7 +417,7 @@ export function staticComparison(ctx, withCurve = true) {
     const liberator = ctx.profile.code === "mlynar";
     const idle = Number.isFinite(wait) ? wait : ctx.assumptions.snapshot;
     const castAt = liberator ? ctx.assumptions.deployAt + idle : time;
-    const rt = combatRuntime({ ...normalRuntime, casts, castAt, slashing: ctx.skill.script === "slashes",
+    const rt = combatRuntime({ ...normalRuntime, casts, castAt, skillAttacks: 0, defStackCount: undefined, slashing: ctx.skill.script === "slashes",
       idleLock: idle, bondDelta: { ...normalRuntime.bondDelta }, traitCounters: { ...normalRuntime.traitCounters } });
     if (ctx.skill.kind !== "passive") {
       addBattleLayers(ctx, rt, EVENT.SKILL_START);
@@ -340,7 +427,8 @@ export function staticComparison(ctx, withCurve = true) {
     return burstSummary(ctx, frame, estimateDuration(ctx, frame.model, frame));
   }
   const skill = modeled ? skillWindow(1, startup) : null;
-  let second = skill && (ctx.skill.second || ctx.skill.repeat || ctx.profile.code === "mlynar") ? skillWindow(2, recharge) : null;
+  const repeat = ctx.skill.second || ctx.skill.repeat || ctx.skill.repeatAspd || ctx.skill.trap || ctx.skill.neuro || ctx.profile.code === "mlynar";
+  const followups = skill && repeat ? Array.from({ length: ctx.skill.repeatCap ?? 1 }, (_, index) => skillWindow(index + 2, recharge)) : [];
   let recovered = normal;
   if (skill?.counterChance > 0 && Number.isFinite(recharge) && recharge > 0) {
     const boosted = attackSummary(combatFrame(ctx, { ...normalRuntime,
@@ -370,7 +458,7 @@ export function staticComparison(ctx, withCurve = true) {
       return summary;
     };
     if (ctx.skill.summons && skill) {
-      second = summonRates(skillWindow(2, recharge), limit);
+      followups.push(summonRates(skillWindow(2, recharge), limit));
       recovered = summonRates({ ...normal }, limit);
     }
     summonRates(skill, firstCount);
@@ -379,12 +467,13 @@ export function staticComparison(ctx, withCurve = true) {
   let cycleDps = !ctx.source ? normal.dps : null;
   let totalCycleDps = !ctx.source ? normal.totalDps : null;
   const hasOutput = ctx.profile.enabled || ctx.profile.mode === "dormant" || ctx.profile.mode === "healing";
+  const steadySkill = followups.at(-1) ?? null;
   if (skill) {
     if (!Number.isFinite(startup) || ctx.skill.kind === "passive") {
       cycleDps = normal.dps;
       totalCycleDps = normal.totalDps;
     } else if (ctx.skill.kind !== "drain") {
-      const steady = second ?? skill;
+      const steady = steadySkill ?? skill;
       if (!Number.isFinite(steady.duration)) {
         cycleDps = steady.dps;
         totalCycleDps = steady.totalDps;
@@ -392,9 +481,12 @@ export function staticComparison(ctx, withCurve = true) {
         const pause = steady.frame.model.postStun ?? 0;
         const recovery = ctx.source.recovery === "INCREASE_WHEN_ATTACK" ? recharge + pause : Math.max(recharge, pause);
         const cycleTime = recovery + steady.duration;
+        const writer = ctx.skill.writerCycle ? summonOutput(ctx, steady.frame.model) : null;
+        const writerDamage = writer ? sumHp(summonHits(ctx, steady.frame, steady.duration)) : 0;
+        const delta = writer ? writerDamage * (1 / (writer.life + writer.redeploy) - 1 / cycleTime) : 0;
         const attackable = Math.max(0, recovery - pause);
-        cycleDps = cycleTime > 0 ? (recovered.dps * attackable + steady.damage) / cycleTime : normal.dps;
-        totalCycleDps = cycleTime > 0 ? (recovered.totalDps * attackable + steady.totalDamage) / cycleTime : normal.totalDps;
+        cycleDps = cycleTime > 0 ? (recovered.dps * attackable + steady.damage) / cycleTime + delta : normal.dps;
+        totalCycleDps = cycleTime > 0 ? (recovered.totalDps * attackable + steady.totalDamage) / cycleTime + delta : normal.totalDps;
       } else {
         cycleDps = normal.dps;
         totalCycleDps = normal.totalDps;
@@ -403,7 +495,7 @@ export function staticComparison(ctx, withCurve = true) {
   }
   const seconds = ctx.assumptions.seconds;
   const usable = hasOutput && (skill || !ctx.source || ctx.profile.mode === "healing");
-  const windows = usable ? makeStaticWindows(ctx, normal, skill, second, startup, recharge, recovered) : [];
+  const windows = usable ? makeStaticWindows(ctx, normal, skill, followups, startup, recharge, recovered) : [];
   const independent = safeExternalSources(ctx.env.external);
   for (const source of independent) {
     const packet = { type: source.type, fixed: source.fixed, label: source.name, noSource: true, noCrit: true, derived: true };
@@ -416,7 +508,7 @@ export function staticComparison(ctx, withCurve = true) {
     return { t, damage: v.primary, total: v.total, sp: null };
   }) : [];
   return { normal: hasOutput ? normal : { ...normal, hit: null, dps: null, totalHit: null, totalDps: null },
-    skill, steadySkill: second, cycleDps, totalCycleDps, startup, recharge, seconds, curve,
+    skill, steadySkill, cycleDps, totalCycleDps, startup, recharge, seconds, curve,
     cumulative: usable ? integrateStatic(windows, seconds).primary : null,
     multi: usable ? integrateStatic(windows, seconds).total : null,
     composition: normal.composition.some(row => row.amount > 0) ? normal.composition : skill?.composition ?? [], usable };

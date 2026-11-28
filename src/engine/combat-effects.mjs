@@ -26,11 +26,14 @@ export function addBattleLayers(ctx, rt, event, details = {}) {
       ["gar_event_enemykilled_inrange", "gar_event_selfkillenemy"],
     [EVENT.ELEMENT_BREAK]: ["gar_event_enemy_epbreak_inrange"],
     frozen: ["gar_event_enemy_abflag_inrange"],
+    stunned: ["gar_event_allyenemy_sleepstun_inrange"],
   }[event] ?? [];
   const grow = (id, amount) => {
     if (ctx.bonds.view[id]?.active && ctx.bonds.view[id].stackable) rt.bondDelta[id] = (rt.bondDelta[id] ?? 0) + amount;
   };
-  for (const t of ctx.state.traits) {
+  for (const entry of ctx.state.traits) {
+    const recipient = entry.recipientTrait;
+    const t = recipient && ctx.bondIds.has(entry.params.check_bond_id) ? recipient : entry;
     const p = t.params;
     if (t.effectType !== "ADD_BOND" || !field.includes(p.garrison_event_key) || p.bond_add_type !== "by_count") continue;
     if (p.check_ab_flag && p.check_ab_flag !== 16) continue;
@@ -116,11 +119,13 @@ export function adjustTargetStatus(target, status, now, enemy) {
 }
 
 export function targetAt(enemy, target, time) {
-  const active = ["frozen", "stun", "fear", "cold", "palsy"].find(status => target.statuses[status] > time);
+  const active = ["frozen", "stun", "fear", "bind", "slow", "cold", "palsy"].find(status => target.statuses[status] > time);
   return { ...enemy, status: active ?? (target.elementUntil > time ? "element" : enemy.status),
-    elementActive: target.elementUntil > time || ["element", "burn"].includes(enemy.status),
+    elementActive: target.elementUntil > time || ["element", "burn", "dark", "sanity"].includes(enemy.status),
     elementKind: target.elementUntil > time ? target.elementKind : enemy.elementKind,
     remainingHp: target.remaining,
+    bound: target.statuses.bind > time || enemy.status === "bind",
+    slowed: target.statuses.slow > time || enemy.status === "slow",
     def: Math.max(0, enemy.def - target.defReduction),
   };
 }

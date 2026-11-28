@@ -2,6 +2,7 @@ import { attribute, attackTiming, modifier, damagePacket, normalizeAssumptions, 
 import { associatedBonds, equippedOperator, resolveBonds, SEASON_RECORD, seasonModifiers } from "./season.mjs";
 import { basicProfile, skillProfile, canModelModule } from "./profiles.mjs";
 import { priorityEffects, priorityModules, priorityPackets } from "./priority.mjs";
+import { expandedModules, expandedOperators, outputEffects } from "./season-output.mjs";
 
 const rawModifierKeys = { ATK: "atk", DEF: "def", MAX_HP: "hp", MAGIC_RESISTANCE: "res",
   ATTACK_SPEED: "aspd", BASE_ATTACK_TIME: "interval", SP_RECOVERY_PER_SEC: "sp", BLOCK_CNT: "block" };
@@ -34,6 +35,10 @@ export function prepareCombat(db, config, env) {
   const state = op?.states[stateKey];
   if (!state || !["atk", "hp", "def", "res", "interval", "aspd", "sp", "block"].every(key => Number.isFinite(state.panel?.[key])) ||
       state.panel.interval <= 0) return { error: "缺少本状态的有效赛季面板", op };
+  const profile = basicProfile(op);
+  const specialBranch = ["snhunt", "veen", "ebnhlz", "sbell2", "whitw2", "alga"].includes(profile.code);
+  if (expandedOperators.has(profile.code) && (op.userImported || specialBranch && !state.branchParams))
+    return { error: "缺少专属特性或天赋的可验证数据。可在数据状态恢复内置资料", op };
   const source = stateSkill(state, config.skill);
   const skill = skillProfile(source);
   const armorId = config.module === "none" ? null : config.module && config.module !== "default" ?
@@ -52,7 +57,7 @@ export function prepareCombat(db, config, env) {
   const talentRank = integerInput(config.potential, 0, 0, op.potentials.length);
   const talents = state.talents.map((candidates, slot) => {
     const talent = candidates.filter(item => (item.potential ?? 0) <= talentRank).at(-1);
-    const upgrade = priorityModules.has(armor?.id) && modulePhase?.effects.filter(item =>
+    const upgrade = (priorityModules.has(armor?.id) || expandedModules.has(armor?.id)) && modulePhase?.effects.filter(item =>
       item.slot === slot && item.name && (item.potential ?? 0) <= talentRank).at(-1);
     return talent && upgrade ? { ...talent, ...upgrade, name: talent.name, params: { ...talent.params, ...upgrade.params } } : talent;
   }).filter(Boolean);
@@ -76,7 +81,6 @@ export function prepareCombat(db, config, env) {
   for (const [key, value] of Object.entries({ atk: cultivate?.atk, hp: cultivate?.hp, def: cultivate?.defense })) {
     raw(key, "rate", value, "实际持有养成", SEASON_RECORD);
   }
-  const profile = basicProfile(op);
   const measuredFrames = {
     normal: integerInput(config.normalFrames, 0, 0, 3600),
     skill: integerInput(config.skillFrames, 0, 0, 3600),
@@ -97,6 +101,10 @@ export function prepareCombat(db, config, env) {
   }
   if (enemy.boss) messages.push("领袖使用当前选定抗性，阶段减伤、护盾与相性需另行指定");
   if (skill.assumed) messages.push(skill.assumed);
+  if (profile.code === "veen") messages.push("普攻与技能使用固定持续接敌场景的逐帧模拟，弹射假设目标相邻");
+  if (profile.code === "ebnhlz" && assumptions.initialEnergy > 0 && skill.trap)
+    messages.push("静态首轮采用填写的存能。持续接敌下后续各轮使用零存能，时间轴按实际储存更新");
+  if (profile.code === "blaze2" && assumptions.burnBreakAt >= 0) messages.push("指定的外部灼燃爆发仅在时间轴触发");
   if (measuredFrames.normal || measuredFrames.skill) messages.push("当前配置使用填写的实测攻击循环帧");
   if (profile.code === "archet" && source?.recovery === "INCREASE_WHEN_ATTACK")
     messages.push("静态充能合计攻击回复和兰登战术平均回复，时间轴按天赋实际间隔处理");
@@ -192,17 +200,7 @@ function addTalentModifiers(ctx, fx, model, mod) {
       talent("atk", "rate", ctx.assumptions.abyssalAlly ? q["skadi2_t_2[atk][2].atk"] :
         ctx.assumptions.nearbyAllies > 0 ? q["skadi2_t_2[atk][1].atk"] : 0, 1);
       break;
-    case "siege2":
-      talent("atk", "rate", ctx.assumptions.nearbyAllies * (p.atk ?? 0));
-      if (ctx.source?.id === "skchr_siege2_2" && ctx.assumptions.nearbyAllies >= 2)
-        mod("sp", "add", ctx.skill.conditionalSp, ctx.source.name, ctx.op.source);
-      break;
-    case "pepe":
-      talent("atk", "rate", q.atk, 1);
-      fx.killSpOnEnd = { perKill: p.sp, cap: p.max_sp };
-      if (ctx.enemy.targets > 1) fx.procs.push({ event: EVENT.HIT, label: "重剑手 · 溅射", type: "physical",
-        scale: 0.5, spread: true, derived: true });
-      break;
+
     case "ccast": talent("aspd", "add", p.attack_speed); break;
     case "cguard": case "cpione": talent("atk", "rate", p.atk); break;
     case "cdfend": talent("def", "rate", p.def); break;
@@ -257,12 +255,14 @@ export function combatFrame(prepared, rt, time, skillActive = false, targetEnemy
   if (a.resDown) fx.resMods.push(modifier("res", "add", -a.resDown, "固定减抗", FORMULAS));
   if (a.resDownRate) fx.resMods.push(modifier("res", "rate", -a.resDownRate, "百分比减抗", FORMULAS));
   if (ctx.enemy.status === "frozen" && !ctx.enemy.frozenImmune) fx.resMods.push(modifier("res", "add", -15, "友方冻结", TERMS));
+  if (rt.writerDebuff?.end > time) fx.defMods.push(modifier("def", "scale", rt.writerDebuff.rate, "弱点速记", ctx.op.source));
   if (rt.defDebuff?.end > time) fx.defMods.push(modifier("def", "add", rt.defDebuff.amount, "高爆弹头", ctx.op.source));
   if (rt.resDebuff?.end > time) fx.resMods.push(modifier("res", "scale", rt.resDebuff.rate, "点燃", ctx.op.source));
   if (rt.frailUntil > time) fx.frail = Math.max(fx.frail, rt.incomingFrail ?? 0);
   if (ctx.enemy.elementKind === "burn") fx.resMods.push(modifier("res", "add", -20, "灼燃爆发", TERMS));
   addTalentModifiers(ctx, fx, model, mod);
   priorityEffects(ctx, fx, model, mod);
+  outputEffects(ctx, fx, model, mod);
   addModuleEffects(ctx, fx, mod);
   seasonModifiers(ctx, fx);
   if (skillActive) {
@@ -274,9 +274,12 @@ export function combatFrame(prepared, rt, time, skillActive = false, targetEnemy
     from("def", "rate", model.defRate);
     from("hp", "rate", model.hpRate);
     from("hp", "add", model.hpFlat);
-    from("aspd", "add", (model.aspd ?? 0) + Math.min(model.repeatCap ?? 0, Math.max(0, rt.casts - 1)) * (model.repeatAspd ?? 0));
+    from("aspd", "add", (model.aspd ?? 0) +
+      Math.min(model.repeatCap ?? 0, Math.max(0, rt.casts - 1)) * (model.repeatAspd ?? 0) +
+      Math.min(model.onAttackCap ?? 0, rt.skillAttacks ?? 0) * (model.onAttackAspd ?? 0));
     from("interval", "add", model.intervalFlat);
     from("interval", "rate", model.intervalRate);
+    from("interval", "scale", model.intervalScale);
     from("block", "add", model.block);
     if (model.hitStatus) fx.onAttackStatus.push(model.hitStatus);
     if (model.onHitTrue) fx.procs.push({ event: EVENT.HIT, label: "未照耀的荣光 · 真实附伤",
@@ -293,7 +296,8 @@ export function combatFrame(prepared, rt, time, skillActive = false, targetEnemy
   });
   const type = model.type ?? ctx.profile.type;
   let isAttack = !model.stop && (model.attack || ctx.profile.enabled);
-  if (ctx.enemy.airborne && !model.airborneAttack &&
+  if (model.eliteOnly && !(ctx.enemy.elite || ctx.enemy.boss)) isAttack = false;
+  if (ctx.enemy.airborne && !model.airborneAttack && !(model.lion && a.blocked > 0) &&
       (ctx.profile.code === "wisdel" || ctx.op.position === "MELEE" && ctx.op.branchId !== "lord")) isAttack = false;
   const specs = { hits: (ctx.assumptions.blocked > 0 ? model.hitsBlocked : null) ?? model.hits ?? ctx.profile.hits,
     targets: model.targets ?? ctx.profile.targets, mainHits: model.mainHits, type,
@@ -317,7 +321,7 @@ export function targetLimit(value, block, enemy, assumptions) {
 
 export function packetsForAttack(frame, options = {}) {
   const { specs, attrs, model, fx, op } = frame;
-  const count = model.groundOnly && frame.enemy.airborne ? 0 :
+  const count = (options.groundOnly || model.groundOnly) && frame.enemy.airborne ? 0 :
     targetLimit(options.targets ?? specs.targets, attrs.block, frame.enemy, frame.assumption);
   const packet = {
     type: options.type ?? specs.type, atk: options.atk ?? attrs.atk, scale: options.scale ?? specs.scale,
@@ -325,8 +329,9 @@ export function packetsForAttack(frame, options = {}) {
     currentHpRatio: options.currentHpRatio, marksLogos: frame.ctx.profile.code === "logos" && !options.nonAttack,
     label: options.label ?? (frame.ctx.skillActive ? frame.source?.name ?? "技能" : "普通攻击"),
     source: options.source ?? op.name, guaranteedCrit: options.guaranteedCrit ?? model.guaranteedCrit,
-    nonAttack: !!options.nonAttack,
+    nonAttack: !!options.nonAttack, derived: !!options.derived, injuryRatio: options.injuryRatio,
   };
+  packet.noSource = !!options.noSource;
   const hits = options.hits ?? specs.hits;
   return { packet, count, hits, mainHits: Math.max(hits, specs.mainHits ?? 0),
     extraHit: options.nonAttack ? 0 : fx.extraHit ?? 0 };
@@ -334,7 +339,13 @@ export function packetsForAttack(frame, options = {}) {
 
 export function attackPacketsForTarget(frame, description, options, order, centers, count = description.count) {
   const hits = order === 0 ? description.mainHits : description.hits;
-  return priorityPackets(frame, description.packet, options, order, count, hits, centers);
+  const drones = options.nonAttack ? 0 : frame.model.droneUnits ?? 0;
+  const individualHits = drones > 0 && order === 0 ? hits * (drones - count + 1) : hits;
+  if (frame.model.writerCycle && !options.nonAttack) return Array.from({ length: hits }, (_, index) =>
+    index === 0 ? description.packet : { ...description.packet, label: "点题 · 持续伤害", derived: true, nonAttack: true, noCrit: true });
+  if (frame.model.sideScale && frame.ctx.profile.code === "mantra" && order > 0 && !options.nonAttack)
+    return [{ ...description.packet, scale: frame.model.sideScale * frame.fx.atkMultiplier }];
+  return priorityPackets(frame, description.packet, options, order, count, individualHits, centers);
 }
 
 export function packetResults(frame, packet, random) {

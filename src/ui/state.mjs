@@ -6,7 +6,8 @@ const LIBRARY_KEY = "regulation-dps-library-v1";
 export const categories = { preset: "固定干员", slot: "原型槽位", backup: "原型补位", custom: "本地自选", candidate: "自选候选", special: "策略专属" };
 export const tierText = ["", "Ⅰ", "Ⅱ", "Ⅲ", "Ⅳ", "Ⅴ", "Ⅵ"];
 export const statusNames = { normal: "常态", cold: "寒冷", frozen: "冻结", stun: "晕眩",
-  fear: "恐惧", palsy: "麻痹", element: "元素爆发", burn: "灼燃爆发" };
+  fear: "恐惧", slow: "停顿", bind: "束缚", palsy: "麻痹", element: "元素爆发",
+  burn: "灼燃爆发", dark: "凋亡爆发", sanity: "神经爆发" };
 export const metricNames = { normal: "普通 DPS", skill: "技能 DPS", cycle: "全周期 DPS", cumulative: "累计伤害" };
 export const qualityNames = { base: "基础", advanced: "进阶", combo: "组合" };
 export const bondCategory = { core: "核心", additional: "附加", special: "特殊" };
