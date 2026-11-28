@@ -183,7 +183,7 @@ export function bondEditor(db, env, path, lead) {
     lineup + (flags.warnings.length ? '<p class="notice">' + html(flags.warnings.join(" · ")) + "</p>" : "") + action("添加阵容干员", "add-lineup", path, "small accent", "plus") +
     "<p class=\"small-muted\">激活 " + flags.activeCount + " 项 · 精锐 " + flags.elite + " 人</p></div>";
   const options = [["", "添加盟约…"], ...db.bonds.filter(bond => !entries.includes(bond.id)).map(bond => [bond.id, bond.name])];
-  const modeText = isManual ? "理论配置 · 人数和层数分别设置。" : "阵容计算 · 录入永久与临时层数。";
+  const modeText = isManual ? "理论配置 · 人数和层数分别设置。" : "阵容计算 · 录入永久与临时层数。计算对象已在战场时，该行使用干员配置中的装备。";
   return segment([["manual", "手动理论"], ["lineup", "阵容计算"]], path + ".bondMode", env.bondMode, true) +
     '<p class="sub" style="margin-top:7px">' + modeText + '</p>' + list + rows +
     '<div style="margin-top:10px">' + selectField("添加盟约", path + ".addBond", "", options) + "</div>" +

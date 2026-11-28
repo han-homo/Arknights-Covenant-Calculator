@@ -31,11 +31,15 @@ export function resultHero(report) {
     [num(report.seconds) + " 秒累计伤害", formatNullable(report.cumulative)],
   ];
   const targetText = ctx.enemy.targets > 1 ? '<span> · ' + ctx.enemy.targets + '个目标</span>' : "";
+  const extraBonds = Object.values(ctx.bonds.view).filter(bond => ctx.bondIds.has(bond.id) && !ctx.state.bonds.includes(bond.id))
+    .map(bond => bond.name + "（" + (bond.banned ? "难度禁用" : bond.active ? "已激活" : "未激活") + "）");
+  const equipmentBonds = extraBonds.length ? '<p class="sub equipment-bonds">装备追加盟约 · ' +
+    html(extraBonds.join("、")) + "</p>" : "";
   const top = '<div class="hero-title"><div class="side-row"><span class="operator-tile">' + icon("target") +
     '</span><div><h2 class="hero-name">' + html(op.name) + '</h2><div class="hero-label">' +
     html(tierText[op.tier] + " 阶 · " + op.profession + "／" + op.branch + " · " + (ctx.stateKey === "elite" ? "精锐" : "初始")) +
     targetText + "</div></div></div>" + supportBadge(report) + "</div>";
-  return '<section class="card hero-card">' + top + '<div class="kpis">' +
+  return '<section class="card hero-card">' + top + equipmentBonds + '<div class="kpis">' +
     cards.map(([label, value], i) => '<article class="kpi' + (i === 3 ? " highlight" : "") + '"><span>' +
       html(label) + "</span><b>" + num(value) + "</b></article>").join("") +
     '</div><div class="metrics">' + info.map(([label, value]) => '<div class="metric"><span>' + html(label) +

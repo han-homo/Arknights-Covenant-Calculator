@@ -321,6 +321,33 @@ try {
   await field("config.operator", "char_367_swllow");
   await click('[data-set="config.state"][data-value="initial"]');
   console.log("PASS 15 additional presets in both states, measured instant-skill DPS, and Veen resource timeline");
+
+  await field("env.addBond", "victoriaShip");
+  await field("env.bonds.victoriaShip.count", 3);
+  await field("config.equipment.0", "chess_item_1_01_e_a");
+  await field("config.equipment.1", "");
+  await poll(async () => (await readText('[data-bond="victoriaShip"] .small-muted')) === "已激活", "manual Victoria threshold");
+  const damageWithoutMorph = await readKpi(1);
+  await field("config.equipment.1", "chess_item_6_03_e_a");
+  assert.ok((await readText(".equipment-bonds")).includes("维多利亚（已激活）"));
+  assert.ok(Number((await readKpi(1)).replace(/,/g, "")) > Number(damageWithoutMorph.replace(/,/g, "")));
+
+  await click('[data-set="env.bondMode"][data-value="lineup"]');
+  await field("env.lineup.0.operator", "char_185_frncat");
+  await click('[data-action="add-lineup"]');
+  await field("env.lineup.1.operator", "char_4177_brigid");
+  await click('[data-action="add-lineup"]');
+  await field("env.lineup.2.operator", "char_367_swllow");
+  await field("env.lineup.2.state", "initial");
+  const victoria = '[data-bond="victoriaShip"]';
+  assert.equal(await readText(victoria + " .nums"), "3");
+  assert.ok((await readText(".equipment-bonds")).includes("维多利亚（已激活）"));
+  await field("config.equipment.1", "");
+  assert.equal(await readText(victoria + " .nums"), "2");
+  assert.equal(await readText(victoria + " .small-muted"), "未激活");
+  assert.ok(await client.evaluate("document.querySelector('.equipment-bonds') === null"));
+  await click('[data-set="env.bondMode"][data-value="manual"]');
+  console.log("PASS Shapeshifter conversion updates damage and the explicit lineup's covenant membership");
   await client.call("Emulation.setDeviceMetricsOverride", { width: 390, height: 900, deviceScaleFactor: 1, mobile: true });
   await click('[data-set="graph"][data-value="bondDps"]');
   assert.ok(await client.evaluate("document.documentElement.scrollWidth <= window.innerWidth + 1"));

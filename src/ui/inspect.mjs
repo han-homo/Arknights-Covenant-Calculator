@@ -202,7 +202,8 @@ function otherInspection(row, group, db) {
     ["人数／层数阈值", row.thresholds.join("／") || "—"], ["支持层数输入", row.stackable ? "是" : "否"], ["计算状态", covenantCoverage[row.id]?.[0] ?? "仅登记"]]) :
     group === "equipment" ? facts([["品质", qualityNames[row.quality]], ["等阶", tierText[row.tier] ?? "—"], ["售价", row.price],
       ["配件组合", row.fuseResult ? db.equipment.find(e => e.id === row.fuseResult)?.name ?? row.fuseResult : "—"],
-      ["同构体盟约", db.bonds.find(b => b.id === row.grantsBond)?.name ?? "—"]]) : facts([["策略类别", row.type], ["初始生命值", row.hp]]);
+      ["同构体盟约", row.copiesEquipmentBonds ? "读取同一干员其余装备的盟约" :
+         db.bonds.find(b => b.id === row.grantsBond)?.name ?? "—"]]) : facts([["策略类别", row.type], ["初始生命值", row.hp]]);
   return title + extra + '<p class="sub profile-copy">' + html(row.description) + "</p>" +
     (group === "bonds" ? '<p class="notice">' + html(covenantCoverage[row.id]?.[1]) + "</p>" : "") +
     fold("展开底层参数", row.effects.map((e, index) => '<article class="rule-card"><h3>' + html(e.key) +

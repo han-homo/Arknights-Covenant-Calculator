@@ -376,7 +376,7 @@ def make_catalog():
             "upgrade": item["upgradeChessId"],
             "consumable": bool(re.match(r"装备时.{0,10}销毁", fmt(info.get("effectDesc")))),
             "fuseWith": item["fuseWith"], "fuseResult": item["fuseResult"],
-            "grantsBond": item["giveBondId"] if item["canGiveBond"] else None,
+            "grantsBond": item["giveBondId"], "copiesEquipmentBonds": item["canGiveBond"],
             "source": RECORD, "collected": DATE,
         })
     equipment.sort(key=lambda e: (e["tier"] or 99, e["family"], e["id"]))

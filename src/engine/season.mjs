@@ -46,7 +46,7 @@ export function equippedOperator(op, stateKey, selection, db) {
 
 export function associatedBonds(state, equipment) {
   const ids = [...state.bonds];
-  if (equipment.some(item => item.trapId === "trap_1073_acarm073")) {
+  if (equipment.some(item => item.copiesEquipmentBonds)) {
     for (const item of equipment) if (item.grantsBond) ids.push(item.grantsBond);
   }
   return new Set(ids);
@@ -59,14 +59,17 @@ export function resolveBonds(db, env, lead) {
     (mode.activeBonds.length && !mode.activeBonds.includes(id)));
   const units = [];
   if (env.bondMode === "lineup") {
+    let includedLead = false;
     for (const row of env.lineup ?? []) {
       const op = db.operators.find(item => item.id === row.operator);
       const state = op?.states[row.state];
       if (!state) continue;
-      units.push({ id: op.id, charId: op.charId, state: row.state, bench: !!row.bench,
-        ids: associatedBonds(state, equippedOperator(op, row.state, row.equipment ?? [], db)) });
+      const isLead = !includedLead && lead && !row.bench && op.id === lead.op.id && row.state === lead.stateKey;
+      const ids = isLead ? lead.bondIds : associatedBonds(state, equippedOperator(op, row.state, row.equipment ?? [], db));
+      units.push({ id: op.id, charId: op.charId, state: row.state, bench: !!row.bench, ids });
+      if (isLead) includedLead = true;
     }
-    if (lead && !units.some(unit => !unit.bench && unit.id === lead.op.id && unit.state === lead.stateKey)) {
+    if (lead && !includedLead) {
       units.push({ id: lead.op.id, charId: lead.op.charId, state: lead.stateKey, bench: false, ids: lead.bondIds });
     }
   }

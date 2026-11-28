@@ -274,6 +274,69 @@ test("equipment fusion and four-slot exception follow current chess data", () =>
   assert.ok(associatedBonds(op.states.initial, items).has("emptyShip"));
 });
 
+test("Shapeshifter pairs with every seasonal conversion accessory, including advanced gear", () => {
+  const state = { bonds: ["emptyShip"] };
+  const copy = catalog.equipment.filter(item => item.copiesEquipmentBonds);
+  assert.deepEqual(copy.map(item => item.id), ["chess_item_6_03_e_a"]);
+  const accessories = catalog.equipment.filter(item => item.grantsBond);
+  assert.equal(accessories.length, 47);
+  assert.equal(new Set(accessories.map(item => item.family)).size, 24);
+  assert.deepEqual([...new Set(accessories.map(item => item.grantsBond))].sort(), [
+    "arcaneShip", "docShip", "egirShip", "iberiaShip", "indomShip", "kazimierzShip", "kjeragShip", "lethaniaShip",
+    "preciShip", "raidShip", "sargonShip", "siracusaShip", "skillfulShip", "steadShip", "swiftShip", "ursusShip",
+    "victoriaShip", "yanShip",
+  ]);
+  for (const item of accessories) {
+    assert.deepEqual([...associatedBonds(state, [item])], ["emptyShip"], item.id);
+    assert.deepEqual([...associatedBonds(state, [item, ...copy])], ["emptyShip", item.grantsBond], item.id);
+    assert.deepEqual([...associatedBonds({ bonds: [item.grantsBond] }, [item, ...copy])], [item.grantsBond]);
+  }
+  const incompatible = catalog.equipment.find(item => item.id === "chess_item_5_01_e_a");
+  assert.deepEqual([...associatedBonds(state, copy)], ["emptyShip"]);
+  assert.deepEqual([...associatedBonds(state, [incompatible, ...copy])], ["emptyShip"]);
+});
+
+test("manual activation gates the added covenant's damage and merging accessories preserves membership", () => {
+  const copy = "chess_item_6_03_e_a";
+  const baseHammer = "chess_item_1_01_e_a";
+  const advancedHammer = "chess_item_1_01_e_b";
+  const config = { ...gray, skill: "none" };
+  const env = { ...empty, enemy: { def: 0, res: 0 }, bonds: { victoriaShip: { count: 3 } } };
+  const solve = (equipment, situation = env) => calculate(catalog, { ...config, equipment }, situation);
+  near(solve([baseHammer]).normal.hit, 392 * 1.15);
+  const added = solve([baseHammer, copy]);
+  assert.deepEqual([...added.ctx.bondIds], ["preciShip", "victoriaShip"]);
+  assert.equal(added.ctx.bonds.view.victoriaShip.count, 3);
+  near(added.normal.hit, 392 * 1.15 * 1.25);
+  const upgraded = solve([copy, baseHammer, baseHammer]);
+  assert.deepEqual(upgraded.ctx.equipment.map(item => item.id), [copy, advancedHammer]);
+  near(upgraded.normal.hit, solve([advancedHammer, copy]).normal.hit);
+  const inactive = solve([copy, baseHammer], { ...env, bonds: { victoriaShip: { count: 2, permanent: 100 } } });
+  assert.equal(inactive.ctx.bonds.view.victoriaShip.active, false);
+  near(inactive.normal.hit, 392 * 1.15);
+});
+
+test("lineup activation sees the calculated loadout and equips teammates independently", () => {
+  const copy = "chess_item_6_03_e_a";
+  const hammer = "chess_item_1_01_e_a";
+  const config = { ...gray, skill: "none", equipment: [copy, hammer] };
+  const allies = ["char_185_frncat", "char_4177_brigid"].map(operator => ({ operator, state: "initial" }));
+  const present = { operator: config.operator, state: config.state };
+  const env = { ...empty, bondMode: "lineup", lineup: [...allies, present], enemy: { def: 0, res: 0 } };
+  const report = calculate(catalog, config, env);
+  assert.equal(report.ctx.bonds.view.victoriaShip.count, 3);
+  assert.equal(report.ctx.bonds.view.victoriaShip.active, true);
+  near(report.normal.hit, 392 * 1.15 * 1.25);
+  const removed = calculate(catalog, { ...config, equipment: [hammer] }, env);
+  assert.equal(removed.ctx.bonds.view.victoriaShip.count, 2);
+  near(removed.normal.hit, 392 * 1.15);
+  const teammate = { ...present, operator: "char_4211_snhunt", equipment: [copy, hammer] };
+  const separate = { ...env, lineup: [...allies, teammate] };
+  assert.equal(resolveBonds(catalog, separate).view.victoriaShip.count, 3);
+  assert.equal(resolveBonds(catalog, { ...env, lineup: [...allies,
+    { ...teammate, equipment: [copy] }, { ...present, equipment: [hammer] }] }).view.victoriaShip.count, 2);
+});
+
 test("battle trait caps trigger on their own event only", () => {
   const p = prepareCombat(catalog, { operator: "char_127_estell", state: "initial" },
     { ...empty, bonds: { sargonShip: { count: 3 } } });
