@@ -492,6 +492,15 @@ function normalizeAssumptions(data = {}) {
     actorHpRatio: numberInput(data.actorHpRatio, 1, 0, 1),
     targetHpRatio: numberInput(data.targetHpRatio, 1, 0, 1),
     mantraEntrance: !!data.mantraEntrance,
+    angel2Steal: !!data.angel2Steal,
+    angel2Delivery: !!data.angel2Delivery,
+    sakikoNotes: integerInput(data.sakikoNotes, 0, 0, 12),
+    sakikoOrgan: !!data.sakikoOrgan,
+    sakikoFever: !!data.sakikoFever,
+    hoshiCloseAt: numberInput(data.hoshiCloseAt, 0, 0, 32),
+    hoshiShieldHits: integerInput(data.hoshiShieldHits, 0, 0, 12),
+    clemLaunchDelay: numberInput(data.clemLaunchDelay, 1.5, 0, 1.5),
+    clemVortexAt: numberInput(data.clemVortexAt, -1, -1, 16),
     allyExtraSp: numberInput(data.allyExtraSp, 0, 0, 100),
     damageTaken: !!data.damageTaken,
     raidLanded: !!data.raidLanded,
@@ -1022,7 +1031,7 @@ function priorityImpacts(frame) {
       label: source.name,
     }));
     case "ammo": return Array.from({ length: model.ammo }, (_, i) => ({
-      at: frameTime(assumption.firstAttack) + i * interval, hits: 1, label: source.name,
+      at: frameTime(assumption.firstAttack) + i * interval, hits: model.hits ?? 1, label: source.name,
     }));
     case "waves": {
       const half = secondsToFrames(model.duration / 2);
@@ -1668,7 +1677,261 @@ function additionalEffects(ctx, fx, model, mod) {
 }
 
 
+// engine/specialist-output.mjs
+
+const specialistOperators = new Set(["angel", "angel2", "hsgma2", "chyue", "oblvns", "clemnt"]);
+const specialistModules = new Set([
+  "uniequip_002_angel", "uniequip_003_angel", "uniequip_002_angel2", "uniequip_002_hsgma2",
+  "uniequip_002_chyue", "uniequip_003_chyue", "uniequip_002_oblvns",
+]);
+
+function candidateSkill(op, state) {
+  if (!op.candidate || op.userImported || !specialistOperators.has(op.charId.split("_").at(-1))) return null;
+  return state.skills.find(skill => skill.index === 2) ?? null;
+}
+
+function specialistSkill(skill, buffs, strike) {
+  const p = skill.params;
+  const rate = p["attack@atk_scale"];
+  const shots = p["attack@trigger_time"];
+  const magazine = { ...buffs, script: "ammo", ammo: shots, ammoSpent: 1, scale: rate };
+  switch (skill.id) {
+    case "skchr_angel_1":
+      return { ...strike, hits: p.times };
+    case "skchr_angel_2":
+      return { ...buffs, scale: rate, hits: p["attack@times"] };
+    case "skchr_angel_3":
+      // The client applies this individual skill's base_attack_time entry twice.
+      return { ...buffs, scale: rate, hits: p["attack@times"], intervalFlat: 2 * p.base_attack_time };
+    case "skchr_angel2_1":
+      return { ...magazine, assumed: "按逐次射完弹药估算。主动停技齐射和随机目标另计" };
+    case "skchr_angel2_2":
+      return { ...magazine, stealAspd: p.steal, stealAmmo: p.addtional_ammo_each,
+        assumed: "按逐次射完弹药估算。可设置偷取队友攻速，生命值阈值按填入的快照判断" };
+    case "skchr_angel2_3":
+      return { ...magazine, ammo: shots / 5, ammoSpent: 5, hits: 5, deliveryScale: p["attack@cannon_atk_scale"],
+        assumed: "投递坐标只在首轮使用。轰炸假定目标均在溅射范围内，队友回场的输出另计" };
+    case "skchr_hsgma2_1":
+      return { ...buffs, kind: "permanent", type: "arts", reflectArts: p.atk_scale,
+        assumed: "反伤与受击回技按填写的受击间隔结算。坚忍取生命值快照" };
+    case "skchr_hsgma2_2":
+      return { ...strike, type: "arts", scale: rate, hits: 3, targets: "strictly-blocked",
+        shield: { scale: p.shield_atk_scale, every: p.interval },
+        assumed: "三连击按阻挡人数计算，飞盾按填写的接触次数估算命中和减速时长" };
+    case "skchr_hsgma2_3":
+      return { ...buffs, type: "arts", airborneAttack: true, hits: 2, targets: p["attack@max_target"],
+        deathDuration: p.before_dead_duration,
+        assumed: "坚忍取生命值快照。只有设置提前停技时才会进入四连击并离场" };
+    case "skchr_chyue_1":
+      return { ...strike, fullChargeBurst: true, assumed: "可在战斗参数指定是否等到三层并全部消耗。止戈按持续接敌估算" };
+    case "skchr_chyue_2":
+      return { ...buffs, kind: "instant", scale: p.atk_scale, targets: p.max_target, airborneAttack: true,
+        chongLift: p.atk_scale_down, assumed: "追加段只对可被浮空且已有止戈标记的目标估算。技能动作帧可手动填写" };
+    case "skchr_chyue_3":
+      return { ...strike, kind: "instant", targets: "all", groundOnly: true, chongThreshold: p.cast_cnt,
+        assumed: "第五次后普攻变为二连击并多回复 1 点技力，之后技能有两段。周期值取变身后，动作帧可手动填写" };
+    case "skchr_oblvns_1":
+      return { ...buffs, kind: "instant", type: "arts", activationCharges: skill.charges,
+        notes: Array.from({ length: 8 }, (_, i) => p[i ? "atk_scale_" + (i + 1) : "atk_scale"]),
+        assumed: "持续接敌下蓄满两层自动释放，每次消耗一层。按八个音符命中同一代表目标估算" };
+    case "skchr_oblvns_2":
+      return { ...buffs, kind: "passive", duration: Infinity, timbre: { aspd: p["attack@attack_speed"], atkRate: p["attack@atk"] },
+        assumed: "按选定的固定音色和 Fever 状态估算。钢琴音符穿过的目标按同一路径排列" };
+    case "skchr_oblvns_3":
+      return { ...buffs, scale: rate, aspd: p["attack@attack_speed"], dualNotes: true,
+        assumed: "两组音符各两段。相同防抗的敌人按同一代表目标估算，Fever 的团队时序另计" };
+    case "skchr_clemnt_1":
+      return { ...strike, injuryRatio: p.ep_damage_ratio, injuryKind: "water",
+        assumed: "静态值展示伤害及侵蚀损伤，爆发和永久减防由时间轴结算" };
+    case "skchr_clemnt_2":
+      return { ...buffs, groundOnly: true, scale: p["attack@aoe_atk_scale"], targets: p["attack@max_target"],
+        vortex: { scale: p["attack@physical_atk_scale"], injury: p["attack@water_element"] },
+        assumed: "先结算放逐舱飞行缴械。填写漩涡首次命中后按每秒持续接敌估算，侵蚀爆发及减防由时间轴结算" };
+    case "skchr_clemnt_3":
+      return { ...buffs, kind: "permanent", duration: Infinity, scale: rate, groundOnly: true,
+        targets: p["attack@max_target"], injuryRatio: p["attack@ep_damage_ratio"], injuryKind: "water",
+        elementAmmo: { rounds: p.trigger_time, physical: p.s3_atk_scale, element: p.ep_damage_scale,
+          hits: p.audio_trigger_cnt, life: p.projectile_life_time, markTime: p.ep_break_duration },
+        assumed: "静态技能 DPS 只计常规攻击。时间轴按同一地块估算侵蚀标记、扣弹及相隔 1 秒的三次轰炸" };
+    default:
+      return null;
+  }
+}
+
+function specialistEffects(ctx, fx, model, mod) {
+  const { profile: { code }, op, armor, enemy, assumptions: a, talents, moduleBase, rt, skill, skillActive } = ctx;
+  if (!specialistOperators.has(code)) return;
+  const [first, second] = talents;
+  const p = first?.params ?? {};
+  const q = second?.params ?? {};
+  const add = (key, stage, value, name = first?.name) => mod(key, stage, value, name, op.source);
+  switch (code) {
+    case "angel":
+      add("aspd", "add", p.attack_speed);
+      add("atk", "rate", q.atk, second?.name);
+      add("hp", "rate", q.max_hp, second?.name);
+      if (armor?.id === "uniequip_002_angel") fx.airbornePower = moduleBase.atk_scale;
+      if (armor?.id === "uniequip_003_angel") {
+        if (!enemy.airborne) add("aspd", "add", moduleBase.attack_speed, armor.name);
+        if (p.def_penetrate_fixed) {
+          const count = rt.theory ? p.max_stack_cnt :
+            ctx.time - (rt.angelLastAttack ?? -Infinity) < p.duration - EPSILON ? rt.angelPenStacks ?? 0 : 0;
+          fx.angelPen = p;
+          fx.pen.def += p.def_penetrate_fixed * count;
+        }
+      }
+      break;
+    case "angel2":
+      if (skill.ammoSpent) add("atk", "rate", q.atk * q.mult, second?.name);
+      if (a.actorHpRatio > moduleBase["angel2_tr[e].hp_ratio"])
+        add("sp", "add", moduleBase["angel2_tr[e].sp_recovery_per_sec"], armor.name);
+      if (model.stealAspd && a.angel2Steal) {
+        model.aspd += model.stealAspd;
+        model.ammo += model.stealAmmo;
+      }
+      if (model.ammoSpent && p.prob) fx.procs.push({ event: EVENT.ATTACK, type: "physical", scale: p.aoe_atk_scale,
+        prob: p.prob, count: model.ammoSpent, separateRolls: true, derived: true, aoe: true,
+        delayEvery: 0.1, label: first.name });
+      if (model.deliveryScale && a.angel2Delivery && rt.casts === 1) model.opening = {
+        type: "physical", hits: 1, targets: "all", scale: model.deliveryScale,
+        groundOnly: true, nonAttack: true, derived: true, label: "使命必达！ · 投递溅射",
+      };
+      break;
+    case "hsgma2": {
+      if (q.min_hp_ratio != null) {
+        const lost = bound((q.max_hp_ratio - a.actorHpRatio) / (q.max_hp_ratio - q.min_hp_ratio), 0, 1);
+        add("atk", "rate", lost * q.min_atk + (lost === 1 ? q.atk ?? 0 : 0), second.name);
+        add("res", "add", lost * q.min_magic_resistance, second.name);
+      }
+      if (moduleBase.atk_scale) {
+        fx.procs.push({ event: EVENT.HIT, type: "arts", scale: moduleBase.atk_scale, derived: true, label: armor.name });
+        fx.receivedArts = { scale: moduleBase.atk_scale, label: armor.name };
+      }
+      if (model.shield) {
+        // Contact reduces the shield's 90°/s rotation to 20%. Estimate contact time
+        // from the number of half-second hits in one shared collision zone.
+        const openFlight = 365 / 90;
+        model.duration = frameTime(openFlight + 0.8 * a.hoshiShieldHits * model.shield.every);
+      }
+      if (model.deathDuration && a.hoshiCloseAt > 0 && a.hoshiCloseAt < model.duration) {
+        const closeAt = frameTime(a.hoshiCloseAt);
+        model.duration = closeAt + model.deathDuration;
+        model.withdrawOnEnd = true;
+        model.changingAttack = true;
+        if (ctx.time - rt.castAt >= closeAt - EPSILON) model.hits = 4;
+      }
+      break;
+    }
+    case "chyue": {
+      if (armor?.id === "uniequip_003_chyue" && a.actorHpRatio > moduleBase.hp_ratio)
+        add("aspd", "add", moduleBase.attack_speed, armor.name);
+      if (p.prob) fx.chongMark = p;
+      if (skill.chongThreshold && !skillActive && rt.casts >= skill.chongThreshold) {
+        model.hits = 2;
+        fx.extraAttackSp = 1;
+      }
+      if (model.chongThreshold && rt.casts > model.chongThreshold) model.hits = 2;
+      if (model.fullChargeBurst && a.chargedSkill) {
+        model.hits = ctx.source.charges;
+      }
+      break;
+    }
+    case "oblvns": {
+      add("aspd", "add", q.attack_speed, second?.name);
+      if (enemy.targets >= 2) add("aspd", "add", moduleBase.attack_speed, armor?.name);
+      model.rangedFull = true;
+      // Sakiko samples blocking at note emission. A flying target cannot establish blocking.
+      model.scale = (model.scale ?? 1) *
+        (a.blocked > 0 && !enemy.airborne || skillActive && ctx.modulePhase?.level >= 2 ? 1 : ctx.state.branchParams.atk_scale);
+      const activeNotes = model.notes?.length ?? (model.dualNotes ? 4 : model.timbre && a.sakikoFever ? 2 : 1);
+      const notes = Math.min(p.max_cnt, a.sakikoNotes + activeNotes);
+      fx.pen.defRate += notes * p.def_penetrate_ratio;
+      fx.pen.resRate += notes * p.magic_resist_penetrate_ratio;
+      if (model.timbre) {
+        if (a.sakikoOrgan) {
+          model.type = "arts";
+          model.aspd = model.timbre.aspd;
+        } else {
+          model.atkRate = model.timbre.atkRate;
+          model.targets = "all";
+        }
+        model.hits = activeNotes;
+      }
+      break;
+    }
+    case "clemnt": {
+      if (model.vortex) {
+        model.attackDelay = a.clemLaunchDelay;
+        model.changingAttack = true;
+      }
+      const trait = ctx.state.traits.find(row => row.params.ep_type === "WATER")?.params;
+      const egir = ctx.bonds.view.egirShip;
+      if (trait && egir?.active) fx.waterRecovery = 1 + trait.ep_break_recover_speed_base *
+        Math.floor((egir.permanent + egir.temporary + (rt.bondDelta.egirShip ?? 0)) / trait.denominator);
+      break;
+    }
+  }
+}
+
+function specialistPackets(frame, packet, options, hits) {
+  if (options.nonAttack) return null;
+  const { model } = frame;
+  if (model.notes) return model.notes.map(scale => ({ ...packet, scale: scale * frame.specs.scale, weak: false, noCrit: true }));
+  if (model.dualNotes) return ["physical", "physical", "arts", "arts"]
+    .map(type => ({ ...packet, type, weak: false, noCrit: true }));
+  if (frame.ctx.profile.code === "oblvns")
+    return Array.from({ length: hits }, () => ({ ...packet, weak: false, noCrit: true }));
+  if (model.chongLift) return [
+    { ...packet, nonAttack: true },
+    { ...packet, scale: model.chongLift * frame.fx.atkMultiplier, nonAttack: true, chongLift: true },
+  ];
+  return null;
+}
+
+function chongMarkProbability(frame, interval = frame.interval) {
+  const mark = frame.fx.chongMark;
+  if (!mark) return 0;
+  if (!frame.ctx.rt.theory) return frame.ctx.rt.chongMarkUntil > frame.ctx.time + EPSILON ? 1 : 0;
+  const hits = frame.ctx.skill.chongThreshold && frame.ctx.rt.casts >= frame.ctx.skill.chongThreshold ? 2 : 1;
+  const recent = Math.max(0, Math.ceil((mark.up_duration - EPSILON) / interval) - 1) * hits;
+  return 1 - (1 - mark.prob) ** recent;
+}
+
+function chongCanLift(frame) {
+  return !frame.enemy.airborne && !frame.enemy.levitateImmune;
+}
+
+function vortexImpacts(frame) {
+  const { vortex, duration } = frame.model;
+  const first = frame.assumption.clemVortexAt;
+  if (!vortex || first < 0 || first > duration) return [];
+  return Array.from({ length: Math.floor(duration - first + EPSILON) + 1 }, (_, i) => ({
+    at: frameTime(first + i), type: "physical", hits: 1, targets: "all", scale: vortex.scale,
+    groundOnly: false, nonAttack: true, label: "风暴潮 · 漩涡",
+  }));
+}
+
+function shieldImpacts(frame) {
+  const shield = frame.model.shield;
+  if (!shield || frame.enemy.airborne) return [];
+  return Array.from({ length: frame.assumption.hoshiShieldHits }, (_, index) => ({
+    at: (index + 1) * shield.every, type: "arts", hits: 1, targets: "all", scale: shield.scale,
+    label: "无始无明 · 飞盾", nonAttack: true,
+  }));
+}
+
+function requiredSkillSp(ctx, cost) {
+  return cost * (ctx.skill.fullChargeBurst && ctx.assumptions.chargedSkill ?
+    ctx.source.charges : ctx.skill.activationCharges ?? 1);
+}
+
+function spentSkillSp(ctx, cost) {
+  return cost * (ctx.skill.fullChargeBurst && ctx.assumptions.chargedSkill ? ctx.source.charges : 1);
+}
+
+
 // engine/profiles.mjs
+
 
 
 
@@ -1696,10 +1959,10 @@ const modeledModuleFamilies = new Set([
 function basicProfile(op) {
   const branch = op.branchId;
   const code = op.charId.split("_").at(-1);
-  const review = reviewedCharacters.has(code) || expandedOperators.has(code) || additionalOperators.has(code);
+  const review = reviewedCharacters.has(code) || expandedOperators.has(code) || additionalOperators.has(code) || specialistOperators.has(code);
   const dormant = branch === "librator" || branch === "phalanx" || code === "skadi2" || code === "monstr";
   const isHeal = !dormant && healBranches.has(branch);
-  const complex = compositionBranches.has(branch) && code !== "oxi" && !expandedOperators.has(code);
+  const complex = compositionBranches.has(branch) && code !== "oxi" && !expandedOperators.has(code) && !specialistOperators.has(code);
   const arts = artsBranches.has(branch) || op.profession === "术师";
   let type = arts ? "arts" : "physical";
   if (dormant) type = branch === "phalanx" ? "arts" : code === "skadi2" || code === "monstr" ? "true" : "physical";
@@ -1715,7 +1978,7 @@ function basicProfile(op) {
 }
 
 function canModelModule(module, level) {
-  return !module || priorityModules.has(module.id) || expandedModules.has(module.id) || additionalModules.has(module.id) || (level === 1 && modeledModuleFamilies.has(module.id));
+  return !module || priorityModules.has(module.id) || expandedModules.has(module.id) || additionalModules.has(module.id) || specialistModules.has(module.id) || (level === 1 && modeledModuleFamilies.has(module.id));
 }
 
 function skillProfile(skill) {
@@ -1729,7 +1992,7 @@ function skillProfile(skill) {
   const strike = { ...buffs, kind: "strike", scale: p.atk_scale ?? 1, duration: 0 };
   const passive = { ...buffs, kind: "passive", duration: Math.max(0, skill.duration) };
   const unchanged = { kind: "instant", noDamage: true, duration: 0 };
-  const focused = prioritySkill(skill, buffs, strike) ?? expandedSkill(skill, buffs, strike) ?? additionalSkill(skill, buffs, strike);
+  const focused = prioritySkill(skill, buffs, strike) ?? expandedSkill(skill, buffs, strike) ?? additionalSkill(skill, buffs, strike) ?? specialistSkill(skill, buffs, strike);
   if (focused) return focused;
   if (/^skcom_(?:atk_up|quickattack|magic_rage|def_up)\[\d\]$/.test(skillId)) return buffs;
   if (/^skcom_(?:charge_cost|heal_self)\[\d\]$/.test(skillId)) return unchanged;
@@ -1859,6 +2122,7 @@ function skillProfile(skill) {
 
 
 
+
 const rawModifierKeys = { ATK: "atk", DEF: "def", MAX_HP: "hp", MAGIC_RESISTANCE: "res",
   ATTACK_SPEED: "aspd", BASE_ATTACK_TIME: "interval", SP_RECOVERY_PER_SEC: "sp", BLOCK_CNT: "block" };
 const moduleKeys = { atk: "atk", def: "def", max_hp: "hp", magic_resistance: "res",
@@ -1894,7 +2158,9 @@ function prepareCombat(db, config, env) {
   const specialBranch = ["snhunt", "veen", "ebnhlz", "sbell2", "whitw2", "alga"].includes(profile.code);
   if (expandedOperators.has(profile.code) && (op.userImported || specialBranch && !state.branchParams))
     return { error: "缺少专属特性或天赋的可验证数据。可在数据状态恢复内置资料", op };
-  const source = stateSkill(state, config.skill);
+  if (specialistOperators.has(profile.code) && op.userImported)
+    return { error: "该干员的专属机制需要内置赛季资料。可在数据状态恢复内置资料", op };
+  const source = !config.skill || config.skill === "default" ? candidateSkill(op, state) ?? stateSkill(state, config.skill) : stateSkill(state, config.skill);
   const skill = skillProfile(source);
   if (profile.code === "aglina" && source?.index > 0) {
     profile.enabled = false;
@@ -1916,9 +2182,13 @@ function prepareCombat(db, config, env) {
   const talentRank = integerInput(config.potential, 0, 0, op.potentials.length);
   const talents = state.talents.map((candidates, slot) => {
     const talent = candidates.filter(item => (item.potential ?? 0) <= talentRank).at(-1);
-    const upgrade = (priorityModules.has(armor?.id) || expandedModules.has(armor?.id) || additionalModules.has(armor?.id)) && modulePhase?.effects.filter(item =>
+    const upgrade = (priorityModules.has(armor?.id) || expandedModules.has(armor?.id) || additionalModules.has(armor?.id) || specialistModules.has(armor?.id)) && modulePhase?.effects.filter(item =>
       item.slot === slot && item.name && (item.potential ?? 0) <= talentRank).at(-1);
-    return talent && upgrade ? { ...talent, ...upgrade, name: talent.name, params: { ...talent.params, ...upgrade.params } } : talent;
+    return talent && upgrade ? { ...talent, ...upgrade, name: talent.name, params: { ...talent.params, ...upgrade.params,
+      ...(armor?.id === "uniequip_003_chyue" && slot === 0 ? {
+        prob: Math.max(talent.params.prob, upgrade.params.prob),
+        damage_scale: upgrade.params.damage_scale + (talent.potential > 0 && !upgrade.potential ? 0.05 : 0),
+      } : {}) } } : talent;
   }).filter(Boolean);
   const moduleBase = Object.assign({}, ...(modulePhase?.effects ?? [])
     .filter(item => item.slot == null || item.slot === -1).map(item => item.params));
@@ -1961,6 +2231,14 @@ function prepareCombat(db, config, env) {
   if (enemy.boss) messages.push("领袖使用当前选定抗性，阶段减伤、护盾与相性需另行指定");
   if (skill.assumed) messages.push(skill.assumed);
   if (skill.canOvercharge && assumptions.chargedSkill) messages.push("蓄力场景按双倍技力开技");
+  if (profile.code === "angel" && armor?.id === "uniequip_003_angel" && gearRank >= 2)
+    messages.push("静态值按已叠满物理穿透估算，时间轴逐击叠层和超时清空");
+  if (profile.code === "oblvns")
+    messages.push("音符以配置的阻挡状态发射，命中和同时在场音符数采用场景估算");
+  if (profile.code === "chyue" && !source)
+    messages.push("静态止戈采用持续接敌下的标记覆盖率");
+  if (profile.code === "hsgma2" && armor && assumptions.incomingEvery > 0 && source?.id !== "skchr_hsgma2_1")
+    messages.push("无迹受击附伤在时间轴计入");
   if (profile.code === "fartth") messages.push("凝神的静态普攻取指定快照时刻，时间轴按最近受伤时间更新");
   if (enemy.weight == null && ["irene", "ju", "heyak"].includes(profile.code))
     messages.push("未指定敌方重量，暂不计重量相关的浮空和倍率");
@@ -2127,6 +2405,7 @@ function combatFrame(prepared, rt, time, skillActive = false, targetEnemy = prep
   priorityEffects(ctx, fx, model, mod);
   outputEffects(ctx, fx, model, mod);
   additionalEffects(ctx, fx, model, mod);
+  specialistEffects(ctx, fx, model, mod);
   addModuleEffects(ctx, fx, mod);
   seasonModifiers(ctx, fx);
   if (skillActive) {
@@ -2160,8 +2439,9 @@ function combatFrame(prepared, rt, time, skillActive = false, targetEnemy = prep
   });
   const type = model.type ?? ctx.profile.type;
   let isAttack = !model.stop && (model.attack || ctx.profile.enabled);
+  if (model.groundOnly && ctx.enemy.airborne) isAttack = false;
   if (model.eliteOnly && !(ctx.enemy.elite || ctx.enemy.boss)) isAttack = false;
-  if (ctx.enemy.airborne && !model.airborneAttack && !(model.lion && a.blocked > 0) &&
+  if (ctx.enemy.airborne && !model.airborneAttack && !(ctx.profile.code === "clemnt" && a.blocked > 0) && !(model.lion && a.blocked > 0) &&
       (ctx.profile.code === "wisdel" || ctx.op.position === "MELEE" && ctx.op.branchId !== "lord")) isAttack = false;
   const specs = { hits: (ctx.assumptions.blocked > 0 ? model.hitsBlocked : null) ?? model.hits ?? ctx.profile.hits,
     targets: model.targets ?? ctx.profile.targets, mainHits: model.mainHits, type,
@@ -2180,13 +2460,14 @@ function combatFrame(prepared, rt, time, skillActive = false, targetEnemy = prep
 }
 
 function targetLimit(value, block, enemy, assumptions) {
-  const maximum = value === "all" ? enemy.targets : value === "blocked" ? Math.max(1, Math.min(assumptions.blocked, block)) : value ?? 1;
+  const maximum = value === "all" ? enemy.targets : value === "blocked" ? Math.max(1, Math.min(assumptions.blocked, block)) :
+    value === "strictly-blocked" ? Math.min(assumptions.blocked, block) : value ?? 1;
   return Math.min(enemy.targets, maximum);
 }
 
 function packetsForAttack(frame, options = {}) {
   const { specs, attrs, model, fx, op } = frame;
-  const count = (options.groundOnly || model.groundOnly) && frame.enemy.airborne ? 0 :
+  const count = (options.groundOnly ?? model.groundOnly) && frame.enemy.airborne ? 0 :
     targetLimit(options.targets ?? specs.targets, attrs.block, frame.enemy, frame.assumption);
   const packet = {
     type: options.type ?? specs.type, atk: options.atk ?? attrs.atk, scale: options.scale ?? specs.scale,
@@ -2195,7 +2476,9 @@ function packetsForAttack(frame, options = {}) {
     currentHpRatio: options.currentHpRatio, marksLogos: frame.ctx.profile.code === "logos" && !options.nonAttack,
     label: options.label ?? (frame.ctx.skillActive ? frame.source?.name ?? "技能" : "普通攻击"),
     source: options.source ?? op.name, guaranteedCrit: options.guaranteedCrit ?? model.guaranteedCrit,
-    nonAttack: !!options.nonAttack, derived: !!options.derived, injuryRatio: options.injuryRatio,
+    nonAttack: !!options.nonAttack, derived: !!options.derived,
+    injuryRatio: options.injuryRatio ?? (options.nonAttack ? undefined : model.injuryRatio),
+    injuryKind: options.injuryKind ?? (options.nonAttack ? undefined : model.injuryKind),
   };
   packet.noSource = !!options.noSource;
   const hits = options.hits ?? specs.hits;
@@ -2213,7 +2496,7 @@ function attackPacketsForTarget(frame, description, options, order, centers, cou
     return [{ ...description.packet, scale: frame.model.sideScale * frame.fx.atkMultiplier }];
   const packet = order === 0 && frame.model.firstTargetScale && !options.nonAttack ?
     { ...description.packet, scale: frame.model.firstTargetScale * frame.fx.atkMultiplier } : description.packet;
-  return priorityPackets(frame, packet, options, order, count, individualHits, centers);
+  return specialistPackets(frame, packet, options, individualHits) ?? priorityPackets(frame, packet, options, order, count, individualHits, centers);
 }
 
 function packetResults(frame, packet, random) {
@@ -2230,7 +2513,13 @@ function packetResults(frame, packet, random) {
   if (packet.burnWave && frame.enemy.elementKind === "burn") base.type = "element";
   if (base.type === "arts" || base.weak) base.artsExtraAtk = frame.fx.artsExtraAtk ?? 0;
   if (!random && packet.hitChance != null) base.weight = (base.weight ?? 1) * packet.hitChance;
-  const crits = packet.injuryKind || packet.noSource || packet.noCrit ? [] : frame.fx.crit;
+  const crits = base.type === "injury" || packet.noSource || packet.noCrit ? [] : [...frame.fx.crit];
+  const clem = frame.ctx.profile.code === "clemnt" && base.type === "physical" && !packet.noSource && !packet.noCrit ?
+    frame.ctx.talents[0]?.params : null;
+  if (clem?.prob_normal) {
+    const reduced = attribute(frame.enemy.def, effects.defMods) < (frame.enemy.initialDef ?? frame.enemy.def);
+    crits.push({ prob: reduced ? clem.prob_special : clem.prob_normal, scale: clem.t1_atk_scale });
+  }
   let cases = [base];
   const power = frame.fx.controlledPower;
   if (power && !packet.noSource && !packet.nonAttack && !packet.derived) {
@@ -2258,9 +2547,20 @@ function packetResults(frame, packet, random) {
       ...(probability > 0 ? [{ ...p, armorPierced: true, weight: (p.weight ?? 1) * probability }] : []),
     ]);
   }
+  const mark = !packet.noSource && !packet.derived && base.type === "physical" ? frame.fx.chongMark : null;
+  if (mark) {
+    const marked = chongMarkProbability(frame);
+    const chance = packet.chongLift ? chongCanLift(frame) ? marked : 0 : marked;
+    cases = cases.flatMap(p => [
+      ...(!packet.chongLift && chance < 1 ? [{ ...p, weight: (p.weight ?? 1) * (1 - chance) }] : []),
+      ...(chance > 0 ? [{ ...p, chongMarked: true, weight: (p.weight ?? 1) * chance }] : []),
+    ]);
+  }
   return cases.map(packetCase => {
     const applied = packetCase.armorPierced ? { ...effects, defPenRate: (effects.defPenRate ?? 0) + penetration.amount } : effects;
-    const result = damagePacket(packetCase, frame.enemy, applied);
+    const damageEffects = packetCase.chongMarked ? { ...applied,
+      damageScales: [...(applied.damageScales ?? []), mark.damage_scale] } : applied;
+    const result = damagePacket(packetCase, frame.enemy, damageEffects);
     return { ...result, weight: packetCase.weight ?? 1 };
   });
 }
@@ -2392,6 +2692,7 @@ function targetAt(enemy, target, time) {
     elementActive: target.elementUntil > time || ["element", "burn", "dark", "sanity"].includes(enemy.status),
     elementKind: target.elementUntil > time ? target.elementKind : enemy.elementKind,
     remainingHp: target.remaining,
+    initialDef: enemy.def,
     airborne: enemy.airborne || target.statuses.levitate > time,
     bound: target.statuses.bind > time || enemy.status === "bind",
     slowed: target.statuses.slow > time || enemy.status === "slow",
@@ -2412,6 +2713,7 @@ function safeExternalSources(values) {
 
 
 // engine/static.mjs
+
 
 
 
@@ -2443,7 +2745,8 @@ function regularAttackRate(frame) {
 
 function skillRecovery(source, frame, first = false) {
   if (!source || frame.adjustedCost === 0) return { time: 0, type: "none" };
-  const cost = frame.adjustedCost;
+  const ctx = frame.ctx;
+  const cost = first ? requiredSkillSp(ctx, frame.adjustedCost) : spentSkillSp(ctx, frame.adjustedCost);
   let states = [[1, 0]];
   if (!first) {
     for (const item of frame.fx.skillEndSp) states = states.flatMap(([prob, sp]) => [
@@ -2453,7 +2756,8 @@ function skillRecovery(source, frame, first = false) {
     const [lower, upper] = frame.fx.deploySpRange;
     states = Array.from({ length: upper - lower }, (_, i) => [1 / (upper - lower), lower + i]);
   }
-  const upfront = first ? source.initialSp + frame.fx.initialSp : 0;
+  const upfront = first ? source.initialSp + frame.fx.initialSp :
+    ctx.profile.code === "chyue" ? ctx.moduleBase.sp ?? 0 : 0;
   const needed = states.reduce((sum, [prob, sp]) => sum + prob * Math.max(0, cost - upfront - sp), 0);
   const increment = source.spIncrement > 0 ? source.spIncrement : 1;
   const attackRate = frame.specs.enabled ? regularAttackRate(frame) : 0;
@@ -2466,7 +2770,7 @@ function skillRecovery(source, frame, first = false) {
       return { time: needed === 0 ? 0 : rate > 0 ? needed / rate : Infinity, type: "time" };
     }
     case "INCREASE_WHEN_ATTACK": {
-      const rate = attackRate * increment + (recurring ? recurring.amount / recurring.every : 0);
+      const rate = attackRate * (increment + (frame.fx.extraAttackSp ?? 0)) + (recurring ? recurring.amount / recurring.every : 0);
       let time = needed === 0 ? 0 : rate > 0 ? needed / rate : Infinity;
       const incoming = frame.assumption.incomingEvery;
       if (first && frame.fx.shieldSp && incoming > 0 && time > incoming) {
@@ -2517,7 +2821,7 @@ function staticHits(frame, options = {}) {
         perTarget.push(result);
         if (!(result.amount > 0)) continue;
         if (packet.injuryRatio) perTarget.push(...append({ type: "injury", fixed: result.amount * packet.injuryRatio,
-          injuryKind: "burn", label: packet.label + " · 损伤", derived: true, noCrit: true }));
+          injuryKind: packet.injuryKind ?? "burn", label: packet.label + " · 损伤", derived: true, noCrit: true }));
         if (options.label === "旧日残影" && frame.ctx.moduleBase.ep_damage_ratio) perTarget.push(...append({
           type: "injury", fixed: result.amount * frame.ctx.moduleBase.ep_damage_ratio, injuryKind: "dark",
           label: frame.ctx.armor.name, derived: true, noCrit: true,
@@ -2585,6 +2889,7 @@ function scriptedSummary(ctx, frame, duration) {
     return staticHits(wave, { ...options, atk: frame.attrs.atk });
   });
   const impact = steps[0];
+  if (model.opening) steps.push(staticHits(frame, model.opening));
   const rows = steps.flatMap(step => step.rows);
   const allRows = steps.flatMap(step => step.allRows);
   const lingering = model.script === "slashes" ? attackSummary(combatFrame(ctx,
@@ -2626,7 +2931,7 @@ function discreteAttackWindow(ctx, frame, duration) {
   let attacks = 0;
   const start = frame.ctx.time;
   let birdFrailUntil = 0;
-  for (let offset = frameTime((frame.model.scatter ?? 0) + ctx.assumptions.firstAttack); offset < duration - EPSILON;) {
+  for (let offset = frameTime((frame.model.scatter ?? frame.model.attackDelay ?? 0) + ctx.assumptions.firstAttack); offset < duration - EPSILON;) {
     const runtime = { ...frame.ctx.rt, skillAttacks: attacks, defStackCount: attacks + 1, droneStacks: attacks, birdFrailUntil };
     const step = combatFrame(ctx, runtime, start + offset, true);
     const hit = staticHits(step);
@@ -2668,18 +2973,21 @@ function burstSummary(ctx, frame, duration) {
     }) :
       model.noDamage ? [] : [staticHits(frame, model.trap ? trapImpact(ctx, frame.ctx.rt.casts === 1 ? Math.min(3, ctx.assumptions.initialEnergy) +
         Number((ctx.enemy.elite || ctx.enemy.boss) && ctx.assumptions.initialEnergy > 3) : 0) :
-        { nonAttack: kind === "instant" && !model.writerCycle })];
+        { nonAttack: kind === "instant" && !model.writerCycle && !model.notes && !model.chongLift })];
     const token = summonHits(ctx, frame, duration);
     if (token.length) all.push({ hit: sumHp(token), totalHit: sumHp(token), rows: token, allRows: token });
     if (model.opening) all.push(opening);
     const hit = all.reduce((sum, step) => sum + step.hit, 0);
     const total = all.reduce((sum, step) => sum + step.totalHit, 0);
-    const active = kind === "strike" ? frame.interval : kind === "sequence" ? duration : 0;
+    const shield = shieldImpacts(frame).map(step => staticHits(frame, step));
+    const damage = hit + shield.reduce((sum, step) => sum + step.hit, 0);
+    const totalDamage = total + shield.reduce((sum, step) => sum + step.totalHit, 0);
+    const active = kind === "strike" ? model.shield ? duration : frame.interval : kind === "sequence" ? duration : 0;
     const dpsWindow = model.impactWindow ?? (kind === "instant" ? ctx.measuredFrames.skill / COMBAT_FPS : active);
     return { atk: frame.attrs.atk, aspd: frame.attrs.aspd, interval: frame.interval, hit, totalHit: total,
-      dps: dpsWindow > 0 ? hit / dpsWindow : null, totalDps: dpsWindow > 0 ? total / dpsWindow : null, dpsWindow,
-      damage: hit, totalDamage: total, duration: active, rows: all.flatMap(step => step.rows),
-      composition: all.flatMap(step => step.allRows).map(row => ({ ...row, amount: row.amount / (dpsWindow || 1) })), frame };
+      dps: dpsWindow > 0 ? damage / dpsWindow : null, totalDps: dpsWindow > 0 ? totalDamage / dpsWindow : null, dpsWindow,
+      damage, totalDamage, duration: active, rows: [...all, ...shield].flatMap(step => step.rows),
+      composition: [...all, ...shield].flatMap(step => step.allRows).map(row => ({ ...row, amount: row.amount / (dpsWindow || 1) })), frame };
   }
   const result = attackSummary(frame);
   const active = model.kind === "permanent" || duration < 0 ? Infinity : duration;
@@ -2740,6 +3048,14 @@ function burstSummary(ctx, frame, duration) {
       if (pulsesCount) pulses.push(staticHits(frame, { type: "true", fixed: model.markedDamage,
         hits: pulsesCount, targets: victims, nonAttack: true, noSource: true, derived: true, label: "死境硝烟 · 真伤" }));
     }
+    for (const step of vortexImpacts(frame)) {
+      const pulse = staticHits(frame, step);
+      const injury = packetResults(frame, { type: "injury", fixed: model.vortex.injury,
+        injuryKind: "water", noCrit: true, label: step.label + " · 侵蚀损伤" });
+      pulse.rows = [...pulse.rows, ...injury];
+      pulse.allRows = [...pulse.allRows, ...Array.from({ length: ctx.enemy.targets }, () => injury).flat()];
+      pulses.push(pulse);
+    }
     const token = summonHits(ctx, frame, duration);
     if (token.length) pulses.push({ hit: sumHp(token), totalHit: sumHp(token), rows: token, allRows: token });
     if (model.neuro) {
@@ -2765,6 +3081,16 @@ function burstSummary(ctx, frame, duration) {
     result.totalDps += opening.totalHit / duration;
     result.rows.push(...opening.rows);
     result.composition.push(...opening.allRows.map(row => ({ ...row, amount: row.amount / duration })));
+  }
+  if (model.reflectArts && ctx.assumptions.incomingEvery > 0) {
+    const entries = [{ scale: model.reflectArts, label: ctx.source.name + " · 反伤" }, frame.fx.receivedArts].filter(Boolean);
+    for (const counter of entries) {
+      const amount = sumHp(packetResults(frame, { ...counter, type: "arts", atk: frame.attrs.atk,
+        noCrit: true, derived: true })) / ctx.assumptions.incomingEvery;
+      result.dps += amount;
+      result.totalDps += amount;
+      result.composition.push({ type: "arts", amount, label: counter.label });
+    }
   }
   if (model.reflect && ctx.assumptions.incomingEvery > 0 && ctx.assumptions.incomingPhysical) {
     const counter = { type: "physical", atk: frame.attrs.def, scale: model.reflect, label: "泡泡 · 反伤", noCrit: true };
@@ -2793,7 +3119,7 @@ function integrateStatic(windows, until) {
   return { primary, total };
 }
 
-function makeStaticWindows(ctx, normal, skill, followups, warmup, recharge, recovered = normal) {
+function makeStaticWindows(ctx, normal, skill, followups, warmup, recharge, recovered = normal, steadyRecharge = recharge) {
   const seconds = ctx.assumptions.seconds;
   const windows = [];
   const add = (start, end, profile) => {
@@ -2818,15 +3144,17 @@ function makeStaticWindows(ctx, normal, skill, followups, warmup, recharge, reco
       add(time, time + current.duration, current);
       time += current.duration;
     }
-    if (type === "drain" || !Number.isFinite(time)) break;
+    if (type === "drain" || current.frame.model.withdrawOnEnd || !Number.isFinite(time)) break;
     if (type === "passive") {
       add(time, seconds, normal);
       break;
     }
     const pause = Math.max(0, current.frame.model.postStun ?? 0);
-    const wait = Math.max(type === "instant" ? 0.05 : 0, recharge,
-      current.frame.source?.recovery === "INCREASE_WHEN_ATTACK" ? pause + recharge : pause);
-    add(time + pause, time + wait, recovered);
+    const transformed = !ctx.skill.chongThreshold || iteration + 1 >= ctx.skill.chongThreshold;
+    const refill = transformed ? steadyRecharge : recharge;
+    const wait = Math.max(type === "instant" ? 0.05 : 0, refill,
+      current.frame.source?.recovery === "INCREASE_WHEN_ATTACK" ? pause + refill : pause);
+    add(time + pause, time + wait, transformed ? recovered : normal);
     time += wait;
     iteration++;
   }
@@ -2868,9 +3196,15 @@ function staticComparison(ctx, withCurve = true) {
     return burstSummary(ctx, frame, estimateDuration(ctx, frame.model, frame));
   }
   const skill = modeled ? skillWindow(1, startup) : null;
-  const repeat = ctx.skill.second || ctx.skill.repeat || ctx.skill.repeatAspd || ctx.skill.trap || ctx.skill.neuro || ctx.profile.code === "mlynar";
-  const followups = skill && repeat ? Array.from({ length: ctx.skill.repeatCap ?? 1 }, (_, index) => skillWindow(index + 2, recharge)) : [];
+  const repeat = ctx.skill.chongThreshold || ctx.skill.deliveryScale || ctx.skill.second || ctx.skill.repeat || ctx.skill.repeatAspd || ctx.skill.trap || ctx.skill.neuro || ctx.profile.code === "mlynar";
+  const followups = skill && repeat ? Array.from({ length: ctx.skill.chongThreshold ?? ctx.skill.repeatCap ?? 1 }, (_, index) => skillWindow(index + 2, recharge)) : [];
   let recovered = normal;
+  let steadyRecharge = recharge;
+  if (ctx.skill.chongThreshold) {
+    const transformed = combatFrame(ctx, { ...normalRuntime, casts: ctx.skill.chongThreshold }, time);
+    recovered = attackSummary(transformed);
+    steadyRecharge = skillRecovery(ctx.source, transformed).time + ctx.assumptions.castDelay;
+  }
   if (skill?.counterChance > 0 && Number.isFinite(recharge) && recharge > 0) {
     const boosted = attackSummary(combatFrame(ctx, { ...normalRuntime,
       counterStacks: [time + ctx.skill.stackTime] }, time, false));
@@ -2911,16 +3245,16 @@ function staticComparison(ctx, withCurve = true) {
   const steadySkill = followups.at(-1) ?? null;
   if (skill) {
     if (!Number.isFinite(startup) || ctx.skill.kind === "passive") {
-      cycleDps = normal.dps;
-      totalCycleDps = normal.totalDps;
-    } else if (ctx.skill.kind !== "drain") {
+      cycleDps = ctx.skill.timbre ? skill.dps : normal.dps;
+      totalCycleDps = ctx.skill.timbre ? skill.totalDps : normal.totalDps;
+    } else if (ctx.skill.kind !== "drain" && !skill.frame.model.withdrawOnEnd && !ctx.skill.elementAmmo) {
       const steady = steadySkill ?? skill;
       if (!Number.isFinite(steady.duration)) {
         cycleDps = steady.dps;
         totalCycleDps = steady.totalDps;
-      } else if (Number.isFinite(recharge)) {
+      } else if (Number.isFinite(steadyRecharge)) {
         const pause = steady.frame.model.postStun ?? 0;
-        const recovery = ctx.source.recovery === "INCREASE_WHEN_ATTACK" ? recharge + pause : Math.max(recharge, pause);
+        const recovery = ctx.source.recovery === "INCREASE_WHEN_ATTACK" ? steadyRecharge + pause : Math.max(steadyRecharge, pause);
         const cycleTime = recovery + steady.duration;
         const writer = ctx.skill.writerCycle ? summonOutput(ctx, steady.frame.model) : null;
         const writerDamage = writer ? sumHp(summonHits(ctx, steady.frame, steady.duration)) : 0;
@@ -2936,7 +3270,7 @@ function staticComparison(ctx, withCurve = true) {
   }
   const seconds = ctx.assumptions.seconds;
   const usable = hasOutput && (skill || !ctx.source || ctx.profile.mode === "healing");
-  const windows = usable ? makeStaticWindows(ctx, normal, skill, followups, startup, recharge, recovered) : [];
+  const windows = usable ? makeStaticWindows(ctx, normal, skill, followups, startup, recharge, recovered, steadyRecharge) : [];
   const independent = safeExternalSources(ctx.env.external);
   for (const source of independent) {
     const packet = { type: source.type, fixed: source.fixed, label: source.name, noSource: true, noCrit: true, derived: true };
@@ -2957,6 +3291,7 @@ function staticComparison(ctx, withCurve = true) {
 
 
 // engine/timeline.mjs
+
 
 
 
@@ -3051,16 +3386,18 @@ function simulate(ctx, collectLog) {
     return combatFrame(ctx, { ...rt, resHits: target.resHits, resDebuff: target.resDebuff,
       logosMarked: target.logosUntil > now, birdFrailUntil: target.birdFrailUntil,
       writerDebuff: target.writerDebuff, defStackCount: target.demetrUntil > now ? target.demetrStack : 0,
-      droneStacks: target.droneStacks ?? 0, firstHitAt: target.firstHitAt }, now, active, liveEnemy);
+      droneStacks: target.droneStacks ?? 0, firstHitAt: target.firstHitAt, chongMarkUntil: target.chongMarkUntil }, now, active, liveEnemy);
   };
   const hasEnemy = () => entered && targets.some(target => target.alive);
   const spLimit = item => (model.canOvercharge && a.chargedSkill ? 1 : skill?.charges || 1) * item.adjustedCost;
+  const costToActivate = item => requiredSkillSp(ctx, item.adjustedCost);
   function gainSp(value, force = false) {
     if (!skill || !(value > 0) || ((!force) && (isActive || pendingActivation)) || offBoard) return;
     const item = frame();
     const old = sp;
     sp = Math.min(spLimit(item), sp + value);
-    if (old < item.adjustedCost - EPSILON && sp >= item.adjustedCost - EPSILON) readySince = now;
+    const cost = costToActivate(item);
+    if (old < cost - EPSILON && sp >= cost - EPSILON) readySince = now;
   }
   function reloadAttack() {
     if (!deployed || offBoard || Number.isFinite(nextAttack) || pendingActivation || isActive && model.kind === "strike") return;
@@ -3102,7 +3439,8 @@ function simulate(ctx, collectLog) {
       if (kind) {
         const yan = ctx.bonds.view.yanShip;
         const additional = yan?.active && yan.phaseCount >= 6 ? yan.effects[1]?.params ?? {} : {};
-        const recovery = 1 + Math.min(additional.ep_break_recover_speed_max ?? 0,
+        const water = kind === "water" && deployed && !offBoard && code === "clemnt" ? frame(index).fx.waterRecovery ?? 1 : 1;
+        const recovery = water + Math.min(additional.ep_break_recover_speed_max ?? 0,
           (additional.ep_break_recover_speed_base ?? 0) + (additional.ep_break_recover_speed_per_stack ?? 0) *
           ((yan?.permanent ?? 0) + (yan?.temporary ?? 0) + (rt.bondDelta.yanShip ?? 0)));
         const info = addElement(target, kind, result.amount, now, ctx.enemy.boss, recovery);
@@ -3163,12 +3501,42 @@ function simulate(ctx, collectLog) {
     }
     const packet = { type: "element", noSource: true, derived: true, label: info.label, source: "无来源" };
     if (info.fixed) deal(index, { ...packet, fixed: info.fixed }, "element");
+    if (kind === "water" && isActive && model.elementAmmo && target.alive && !targetAt(ctx.enemy, target, now).airborne)
+      markClemBomb(index);
     if (info.tick) {
       const generation = target.generation;
       for (let i = 1; i <= info.duration; i++) schedule(now + i / recovery, () => {
         if (target.generation === generation) deal(index, { ...packet, fixed: info.tick(i) }, "element");
       });
     }
+  }
+
+  function markClemBomb(index) {
+    const blast = model.elementAmmo;
+    const cast = rt.casts;
+    const generation = targets[index].generation;
+    const next = Math.max(now, rt.clemBombUntil ?? 0);
+    if (next >= now + blast.markTime - EPSILON) return;
+    const launch = () => {
+      const target = targets[index];
+      if (!isActive || rt.casts !== cast || !ammunition || !target.alive ||
+          target.generation !== generation || (rt.clemBombUntil ?? 0) > now + EPSILON) return;
+      ammunition--;
+      rt.clemBombUntil = now + blast.life;
+      mark("resource", "与海为敌 · 剩余弹药", ammunition);
+      const atk = frame(index).attrs.atk;
+      const label = skill.name + " · 侵蚀齐射";
+      for (let hit = 1; hit <= blast.hits; hit++) schedule(now + hit, () => {
+        for (const [i, victim] of targets.entries()) {
+          if (!victim.alive || targetAt(ctx.enemy, victim, now).airborne) continue;
+          deal(i, { type: "physical", atk, scale: blast.physical, label, derived: true });
+          deal(i, { type: "element", atk, scale: blast.element, label, derived: true, noCrit: true });
+        }
+      });
+      if (ammunition === 0) activeEnd = now;
+    };
+    if (next > now + EPSILON) schedule(next, launch);
+    else launch();
   }
 
   function checkExecution(index, item) {
@@ -3191,10 +3559,19 @@ function simulate(ctx, collectLog) {
     if (packet.marksLogos && ctx.talents[1]?.params.duration) target.logosUntil = now + ctx.talents[1].params.duration;
     const item = frame(index);
     const [result] = packetResults(item, packet, random);
+    if (!result) return;
     recordHit(result, index, packet, origin);
     if (result.type !== "injury") {
       checkExecution(index, item);
       if (result.amount > 0 && origin === "operator" && !packet.derived) {
+        if (item.fx.angelPen && !packet.nonAttack)
+          rt.angelPenStacks = Math.min(item.fx.angelPen.max_stack_cnt, (rt.angelPenStacks ?? 0) + 1);
+        if (item.fx.chongMark && !isActive && !packet.nonAttack && random() < item.fx.chongMark.prob)
+          target.chongMarkUntil = now + item.fx.chongMark.up_duration;
+        if (packet.chongLift) {
+          target.chongMarkUntil = now + item.fx.chongMark.up_duration;
+          rt.chongLiftResolved = true;
+        }
         if (code === "vulpis") target.firstHitAt ??= now;
         if (item.model.markedDamage) target.damageMark = rt.casts;
       }
@@ -3202,7 +3579,7 @@ function simulate(ctx, collectLog) {
     }
     if (packet.grantsSp) gainSp(packet.grantsSp);
     if (packet.injuryRatio && result.amount > 0) deal(index, { type: "injury", fixed: result.amount * packet.injuryRatio,
-      injuryKind: "burn", label: packet.label + " · 损伤", derived: true, noCrit: true });
+      injuryKind: packet.injuryKind ?? "burn", label: packet.label + " · 损伤", derived: true, noCrit: true });
     if (packet.label === "旧日残影" && ctx.moduleBase.ep_damage_ratio && result.amount > 0) {
       deal(index, { type: "injury", fixed: result.amount * ctx.moduleBase.ep_damage_ratio, injuryKind: "dark",
         label: ctx.armor.name, derived: true, noCrit: true }, "summon");
@@ -3277,7 +3654,13 @@ function simulate(ctx, collectLog) {
     const shared = new Map();
     const primaryBefore = stats.primary;
     const totalBefore = stats.total;
-    if (isNormalAttack) mark(EVENT.ATTACK, item.ctx.skillActive ? skill?.name : "普攻");
+    if (isNormalAttack) {
+      mark(EVENT.ATTACK, item.ctx.skillActive ? skill?.name : "普攻");
+      if (item.fx.angelPen && targetIds.length) {
+        if (now - (rt.angelLastAttack ?? -Infinity) >= item.fx.angelPen.duration - EPSILON) rt.angelPenStacks = 0;
+        rt.angelLastAttack = now;
+      }
+    }
     for (const [order, index] of targetIds.entries()) {
       const packets = attackPacketsForTarget(item, packetInfo, options, order, centers, targetIds.length);
       if (packetInfo.extraHit > 0 && random() < packetInfo.extraHit) packets.push(packetInfo.packet);
@@ -3325,10 +3708,16 @@ function simulate(ctx, collectLog) {
       }
     }
     if (isNormalAttack) {
-      for (const extra of procPackets(item, EVENT.ATTACK, null, random, p => (cooldowns[p.label] ?? 0) <= now)) {
+      for (const [i, extra] of procPackets(item, EVENT.ATTACK, null, random,
+        p => (cooldowns[p.label] ?? 0) <= now).entries()) {
         if (extra.cd) cooldowns[extra.label] = now + extra.cd;
         const indices = extra.aoe ? targets.map((_, index) => index) : targetIds.slice(0, 1);
-        for (const index of indices) deal(index, extra);
+        if (i > 0 && extra.delayEvery) {
+          const generations = indices.map(index => targets[index].generation);
+          schedule(now + i * extra.delayEvery, () => indices.forEach((index, order) => {
+            if (targets[index].generation === generations[order]) deal(index, extra);
+          }));
+        } else for (const index of indices) deal(index, extra);
       }
       if (targetIds.length) {
         rt.attacks++;
@@ -3338,7 +3727,8 @@ function simulate(ctx, collectLog) {
           lastNormal = now;
         }
       }
-      if (countSp && targetIds.length && skill?.recovery === "INCREASE_WHEN_ATTACK") gainSp(increment);
+      if (countSp && targetIds.length && skill?.recovery === "INCREASE_WHEN_ATTACK")
+        gainSp(increment + (item.fx.extraAttackSp ?? 0));
     }
     if (isActive && sampledFirstCast !== null && firstActiveHit === null && !options.nonAttack && targetIds.length) {
       firstActiveHit = stats.primary - primaryBefore;
@@ -3459,7 +3849,7 @@ function simulate(ctx, collectLog) {
       firstActiveDamage = stats.primary - activeDamageStart;
       firstActiveTotal = stats.total - activeTotalStart;
     }
-    if (model.kind === "drain") offBoard = true;
+    if (model.kind === "drain" || frame().model.withdrawOnEnd) offBoard = true;
     if (model.growDefCap) for (const enemy of targets) {
       enemy.demetrStack = Math.min(enemy.demetrStack ?? 0, ctx.talents[0].params["attack@limited_stack_cnt"]);
     }
@@ -3474,7 +3864,12 @@ function simulate(ctx, collectLog) {
     for (const reward of endFrame.fx.skillEndSp) if (random() < reward.prob) gainSp(reward.amount, true);
     const killReward = endFrame.fx.killSpOnEnd;
     if (killReward) gainSp(Math.min(killReward.cap, killReward.perKill * rt.skillKills), true);
-    if (sp >= endFrame.adjustedCost - EPSILON) readySince = now;
+    if (code === "chyue") {
+      const reward = rt.skillKills ? ctx.talents[1]?.params.sp : ctx.moduleBase.sp;
+      gainSp(reward, true);
+      if (rt.chongLiftResolved && !rt.skillKills) gainSp(ctx.moduleBase.sp, true);
+    }
+    if (sp >= costToActivate(endFrame) - EPSILON) readySince = now;
     nextAttack = Math.max(nextAttack, lockUntil);
     if (offBoard) nextAttack = Infinity;
     else reloadAttack();
@@ -3487,6 +3882,7 @@ function simulate(ctx, collectLog) {
     rt.slashing = model.script === "slashes";
     rt.skillKills = 0;
     rt.skillAttacks = 0;
+    rt.chongLiftResolved = false;
     isActive = true;
     rt.casts++;
     stats.casts++;
@@ -3509,6 +3905,16 @@ function simulate(ctx, collectLog) {
     activeEnd = kind === "permanent" || duration < 0 ? Infinity : frameTime(now + duration);
     rt.activeUntil = activeEnd;
     if (item.model.opening) doAttack(item, item.model.opening, false, false);
+    for (const step of vortexImpacts(item)) schedule(now + step.at, () => {
+      if (!isActive) return;
+      doAttack(frame(), step, false, false);
+      targets.forEach((target, index) => {
+        if (!target.alive) return;
+        deal(index, { type: "injury", fixed: item.model.vortex.injury, injuryKind: "water",
+          label: step.label + " · 侵蚀损伤", derived: true, noCrit: true });
+      });
+    });
+    if (item.model.elementAmmo) ammunition = item.model.elementAmmo.rounds;
     if (model.prelude) doAttack(item, model.prelude, false, false);
     if (model.closing) schedule(now + model.closing.at, () => {
       if (isActive) doAttack(frame(), model.closing, false, false);
@@ -3557,20 +3963,22 @@ function simulate(ctx, collectLog) {
     } else if (kind === "instant") {
       if (!item.model.noDamage) {
         const impact = model.trap ? trapImpact(ctx, rt.energy) :
-          { nonAttack: !model.writerCycle, firstVolley: !!(model.impactWindow && rt.casts === 1) };
+          { nonAttack: !model.writerCycle && !model.notes && !model.chongLift, firstVolley: !!(model.impactWindow && rt.casts === 1) };
         doAttack(item, impact, false, false);
         if (model.trap) rt.energy = 0;
       }
       if (model.debuffDef) rt.defDebuff = { amount: model.debuffDef, end: now + model.debuffTime };
       endSkill();
     } else if (kind === "strike") {
-      activeEnd = frameTime(now + item.interval);
+      activeEnd = frameTime(now + (item.model.shield ? duration : item.interval));
       nextAttack = activeEnd;
       doAttack(item, {}, false);
+      for (const step of shieldImpacts(item))
+        schedule(now + step.at, () => doAttack(frame(), step, false, false));
       if (item.fx.hunter) rt.hunterRounds = Math.max(0, rt.hunterRounds - 1);
     } else {
       if (!item.specs.enabled || model.scatter) nextAttack = Infinity;
-      if (model.scatter) nextAttack = frameTime(now + model.scatter + a.firstAttack);
+      if (model.scatter || item.model.attackDelay != null) nextAttack = frameTime(now + (model.scatter ?? item.model.attackDelay) + a.firstAttack);
       reloadAttack();
     }
     beginSand();
@@ -3579,7 +3987,7 @@ function simulate(ctx, collectLog) {
   function startScriptedSkill(item) {
     if (model.script === "ammo") {
       activeEnd = Infinity;
-      ammunition = model.ammo;
+      ammunition = item.model.ammo;
       reloadAttack();
       for (let i = 0; i < (model.summons ?? 0); i++) summonShadow(i === 0 ? model.summonSp : 0);
       return;
@@ -3700,7 +4108,7 @@ function simulate(ctx, collectLog) {
     });
   }
   function requestSkill(item) {
-    sp = Math.max(0, sp - item.adjustedCost);
+    sp = Math.max(0, sp - spentSkillSp(ctx, item.adjustedCost));
     readySince = Infinity;
     castReadyAt = Infinity;
     if (model.startAnimation > 0) {
@@ -3735,7 +4143,7 @@ function simulate(ctx, collectLog) {
       };
       schedule(now + every, grant);
     }
-    if (sp >= item.adjustedCost - EPSILON) readySince = now;
+    if (sp >= costToActivate(item) - EPSILON) readySince = now;
     mark(EVENT.DEPLOY, ctx.op.name);
     if (rage?.arcane_step) {
       const max = Math.round(rage.arcane_max / rage.arcane_step);
@@ -3802,7 +4210,7 @@ function simulate(ctx, collectLog) {
     const oldFrame = frame();
     const rate = skill?.recovery === "INCREASE_WITH_TIME" && deployed && !isActive && !pendingActivation && !offBoard ?
       oldFrame.attrs.sp * increment : 0;
-    const cost = oldFrame.adjustedCost;
+    const cost = costToActivate(oldFrame);
     if (eligible() && model.kind !== "strike") {
       if (sp >= cost - EPSILON) {
         if (!Number.isFinite(castReadyAt))
@@ -3846,6 +4254,13 @@ function simulate(ctx, collectLog) {
         mark(EVENT.TAKE_HIT);
         if (skill?.recovery === "INCREASE_WHEN_TAKEN_DAMAGE") gainSp(increment);
         const current = frame();
+        const counters = [current.model.reflectArts ?
+          { scale: current.model.reflectArts, label: skill.name + " · 反伤" } : null, current.fx.receivedArts].filter(Boolean);
+        if (counters.length) {
+          const index = targets.findIndex(target => target.alive);
+          for (const counter of counters) deal(index, { ...counter, type: "arts", atk: current.attrs.atk,
+            derived: true, noCrit: true });
+        }
         if (current.fx.shieldSp && !shieldBroken) {
           shieldBroken = true;
           gainSp(current.fx.shieldSp);
@@ -3878,7 +4293,7 @@ function simulate(ctx, collectLog) {
       }
     }
     if (activeEnd <= now + EPSILON) endSkill();
-    if (castReadyAt <= now + EPSILON && eligible() && model.kind !== "strike" && sp >= frame().adjustedCost - EPSILON) {
+    if (castReadyAt <= now + EPSILON && eligible() && model.kind !== "strike" && sp >= costToActivate(frame()) - EPSILON) {
       requestSkill(frame());
     }
     if (nextAttack <= now + EPSILON) {
@@ -3887,7 +4302,7 @@ function simulate(ctx, collectLog) {
       if (isMystic && current.specs.enabled && !offBoard && !pendingActivation) {
         const index = entered ? targets.findIndex(target => target.alive && !(target.veenUntil > now + EPSILON)) : -1;
         const ready = eligible() && model.kind === "strike" && readySince + a.castDelay <= now + EPSILON &&
-          sp >= current.adjustedCost - EPSILON;
+          sp >= costToActivate(current) - EPSILON;
         if (index >= 0 && ready) requestSkill(current);
         else if (index >= 0) {
           mysticAttack(frame(index), index);
@@ -4022,6 +4437,13 @@ function calculate(db, config, environment, options = {}) {
   }
   const timeline = environment.analysisMode === "timeline" && !options.fast ?
     simulate(ctx, !!options.trace) : null;
+  if (ctx.skill.elementAmmo && timeline?.activeDps != null) {
+    const duration = timeline.firstEnd - timeline.firstCast;
+    Object.assign(info.skill, { damage: timeline.firstActiveDamage, totalDamage: timeline.firstActiveTotal,
+      duration, dps: timeline.activeDps, totalDps: timeline.firstActiveTotal / duration });
+    info.cycleDps = timeline.observedCycleDps;
+    info.totalCycleDps = timeline.observedTotalCycleDps;
+  }
   if (timeline?.eventLimit) notes.push("时间轴达到计算事件预算，累计输出仅覆盖已处理区间");
   return { ...info, status: notes.length || !ctx.ranked ? "estimate" : "verified", messages: [...new Set(notes)],
     op: ctx.op, ctx, timeline,
@@ -4543,6 +4965,7 @@ function drawChart(root, spec, hidden = new Set()) {
 // ui/forms.mjs
 
 
+
 const paths = {
   single: '<path d="M12 2 2 7l10 5 10-5-10-5ZM2 12l10 5 10-5M2 17l10 5 10-5"/>',
   compare: '<path d="M4 19v-7h4v7H4Zm6 0V5h4v14h-4Zm6 0V9h4v10h-4Z"/>',
@@ -4662,8 +5085,10 @@ function operatorForm(db, config, path, withGear = true) {
   const op = db.operators.find(row => row.id === config.operator);
   const state = op.states[config.state];
   const stateLabel = "精英" + state.phase + " · Lv." + state.actualLevel + " · 技能 Lv." + state.skillLevel;
+  const featured = candidateSkill(op, state);
   const skillOptions = [
-    ["default", "赛季预设 · " + (state.skills.find(s => s.index === state.defaultSkill)?.name ?? "缺少资料")],
+    ["default", featured ? "推荐计算 · " + featured.name :
+      "赛季预设 · " + (state.skills.find(s => s.index === state.defaultSkill)?.name ?? "缺少资料")],
     ["none", "仅计算普攻"], ...state.skills.map(skill => [skill.id, "技能 " + (skill.index + 1) + " · " + skill.name]),
   ];
   const moduleOptions = [["default", "赛季预设" + (state.moduleLevel > 0 && state.module ?
@@ -4800,7 +5225,16 @@ function assumptionEditor(env, path) {
     ["targetHpRatio", "目标剩余生命比例", { min: 0, max: 1, step: 0.01 }],
     ["burnBreakAt", "外部灼燃爆发秒数（-1 关闭）", { min: -1, max: 900, step: 0.1 }],
     ["priorDefeats", "夕已完成的击倒数", { min: 0, step: 1 }],
+    ["sakikoNotes", "丰川祥子场上其他颂乐音符", { min: 0, max: 12, step: 1 }],
+    ["hoshiCloseAt", "斩业星熊 S3 提前停技秒数（0 自然结束）", { min: 0, max: 32 }],
+    ["hoshiShieldHits", "斩业星熊 S2 每个目标飞盾命中数", { min: 0, max: 12, step: 1 }],
+    ["clemLaunchDelay", "克莱门莎 S2 放逐舱飞行秒数", { min: 0, max: 1.5 }],
+    ["clemVortexAt", "克莱门莎 S2 漩涡首次命中秒数（-1 关闭）", { min: -1, max: 16 }],
   ]) + '<div class="fields two">' +
+    checkbox("新约能天使 S2 成功偷取攻速", ap + "angel2Steal", a.angel2Steal) +
+    checkbox("新约能天使 S3 首轮投递命中", ap + "angel2Delivery", a.angel2Delivery) +
+    checkbox("丰川祥子 S2 使用风琴音色", ap + "sakikoOrgan", a.sakikoOrgan) +
+    checkbox("丰川祥子 S2 处于 Fever", ap + "sakikoFever", a.sakikoFever) +
     checkbox("另有狙击干员在场", ap + "sniperAlly", a.sniperAlly) +
     checkbox("雪猎目标不移动", ap + "stillTarget", a.stillTarget) +
     checkbox("允许黄金盟誓、打字机或耀阳接敌", ap + "seasonToken", a.seasonToken) +
@@ -4810,7 +5244,7 @@ function assumptionEditor(env, path) {
     checkbox("目标持续处于烛煌灼烧地段", ap + "blazeTerrain", a.blazeTerrain) +
     checkbox("目标在远牙普攻范围外的正前方", ap + "farLine", a.farLine) +
     checkbox("目标在奥斯塔正前一排", ap + "frontRow", a.frontRow) +
-    checkbox("灵知／薇薇安娜等到蓄满再开技", ap + "chargedSkill", a.chargedSkill) +
+    checkbox("灵知／薇薇安娜／重岳 S1 等到蓄满再开技", ap + "chargedSkill", a.chargedSkill) +
     checkbox("场上有海怪（艾丽妮）", ap + "seabornEnemy", a.seabornEnemy) + "</div>";
   const mods = fields([["atkFlat", "攻击直接加算", { min: -1000000 }], ["atkRate", "攻击直接乘算比例", { min: -1 }],
     ["atkFinalAdd", "攻击最终加算", { min: -1000000 }], ["atkFactor", "攻击最终乘算倍率"],
@@ -4870,10 +5304,12 @@ const tableCell = value => '<td class="num">' + num(value) + "</td>";
 function resultHero(report, { showSkillHit = false } = {}) {
   if (!report.op || !report.normal) return '<section class="card empty">' + html(report.messages.join("；")) + "</section>";
   const { op, ctx, normal, skill } = report;
+  const observedSkill = ctx.skill.elementAmmo && report.timeline?.activeDps != null;
+  const metricLabel = observedSkill ? "观测" : report.timeline ? "静态" : "";
   const cards = [
     ["最终攻击力", normal.atk], ["普通 DPS", normal.dps],
-    [report.timeline ? "静态技能 DPS" : "技能 DPS", skill?.dps],
-    [report.timeline ? "静态全周期 DPS" : "全周期 DPS", report.cycleDps],
+    [metricLabel + "技能 DPS", skill?.dps],
+    [metricLabel + "全周期 DPS", report.cycleDps],
   ];
   const info = [
     ["攻速／普攻间隔", formatNullable(normal.aspd) + " / " +
@@ -4974,7 +5410,7 @@ function singlePage(db, ui) {
     [num(report.seconds) + " 秒累计", report.cumulative, null, null, report.multi],
   ];
   if (report.skill?.duration === Infinity) summary[1][0] += "（持续）";
-  if (report.timeline) summary.push(["时间轴首个技能窗口", null, report.timeline.activeDps, null, report.timeline.firstActiveDamage]);
+  if (report.timeline && !(report.ctx.skill.elementAmmo && report.timeline.activeDps != null)) summary.push(["时间轴首个技能窗口", null, report.timeline.activeDps, null, report.timeline.firstActiveDamage]);
   const table = '<section class="card">' + cardTitle("输出汇总", "details",
     action("计算明细", "tab", "details", "small")) + '<div class="table-wrap"><table><thead><tr>' +
     ["输出窗口", "单体伤害", "单体 DPS", "多目标 DPS", "窗口总伤害"].map((t, i) => '<th class="' + (i ? "num" : "") + '">' + t + "</th>").join("") +
@@ -5281,7 +5717,7 @@ function operatorInspection(db, op, stateKey, coverage) {
   const traitRows = state.traits.map(t => '<article class="rule-card"><h3>' + html(t.type ?? "卫戍特质") +
     '</h3><p class="sub profile-copy">' + html(t.text) + "</p>" + parameterTable(t.params) + "</article>").join("");
   const skillRows = state.skills.map(skill => '<article class="rule-card"><h3>' + html(skill.name) +
-    (skill.index === state.defaultSkill ? ' <span class="small-muted">赛季预设</span>' : "") + "</h3>" +
+    (!op.candidate && skill.index === state.defaultSkill ? ' <span class="small-muted">赛季预设</span>' : "") + "</h3>" +
     '<p class="sub profile-copy">' + html(skill.description) + "</p>" +
     facts([["技能等级", skill.level], ["回复类型", spNames[skill.recovery] ?? skill.recovery],
       ["技力", skill.initialSp + " / " + skill.spCost], ["持续数据", skill.duration], ["可充能", skill.charges],

@@ -19,10 +19,12 @@ const tableCell = value => '<td class="num">' + num(value) + "</td>";
 export function resultHero(report, { showSkillHit = false } = {}) {
   if (!report.op || !report.normal) return '<section class="card empty">' + html(report.messages.join("；")) + "</section>";
   const { op, ctx, normal, skill } = report;
+  const observedSkill = ctx.skill.elementAmmo && report.timeline?.activeDps != null;
+  const metricLabel = observedSkill ? "观测" : report.timeline ? "静态" : "";
   const cards = [
     ["最终攻击力", normal.atk], ["普通 DPS", normal.dps],
-    [report.timeline ? "静态技能 DPS" : "技能 DPS", skill?.dps],
-    [report.timeline ? "静态全周期 DPS" : "全周期 DPS", report.cycleDps],
+    [metricLabel + "技能 DPS", skill?.dps],
+    [metricLabel + "全周期 DPS", report.cycleDps],
   ];
   const info = [
     ["攻速／普攻间隔", formatNullable(normal.aspd) + " / " +
@@ -123,7 +125,7 @@ export function singlePage(db, ui) {
     [num(report.seconds) + " 秒累计", report.cumulative, null, null, report.multi],
   ];
   if (report.skill?.duration === Infinity) summary[1][0] += "（持续）";
-  if (report.timeline) summary.push(["时间轴首个技能窗口", null, report.timeline.activeDps, null, report.timeline.firstActiveDamage]);
+  if (report.timeline && !(report.ctx.skill.elementAmmo && report.timeline.activeDps != null)) summary.push(["时间轴首个技能窗口", null, report.timeline.activeDps, null, report.timeline.firstActiveDamage]);
   const table = '<section class="card">' + cardTitle("输出汇总", "details",
     action("计算明细", "tab", "details", "small")) + '<div class="table-wrap"><table><thead><tr>' +
     ["输出窗口", "单体伤害", "单体 DPS", "多目标 DPS", "窗口总伤害"].map((t, i) => '<th class="' + (i ? "num" : "") + '">' + t + "</th>").join("") +

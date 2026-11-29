@@ -1,4 +1,5 @@
 import { associatedBonds, equippedOperator, resolveBonds } from "../engine/season.mjs";
+import { candidateSkill } from "../engine/specialist-output.mjs";
 import { categories, tierText, qualityNames, statusNames } from "./state.mjs";
 
 const paths = {
@@ -120,8 +121,10 @@ export function operatorForm(db, config, path, withGear = true) {
   const op = db.operators.find(row => row.id === config.operator);
   const state = op.states[config.state];
   const stateLabel = "精英" + state.phase + " · Lv." + state.actualLevel + " · 技能 Lv." + state.skillLevel;
+  const featured = candidateSkill(op, state);
   const skillOptions = [
-    ["default", "赛季预设 · " + (state.skills.find(s => s.index === state.defaultSkill)?.name ?? "缺少资料")],
+    ["default", featured ? "推荐计算 · " + featured.name :
+      "赛季预设 · " + (state.skills.find(s => s.index === state.defaultSkill)?.name ?? "缺少资料")],
     ["none", "仅计算普攻"], ...state.skills.map(skill => [skill.id, "技能 " + (skill.index + 1) + " · " + skill.name]),
   ];
   const moduleOptions = [["default", "赛季预设" + (state.moduleLevel > 0 && state.module ?
@@ -258,7 +261,16 @@ export function assumptionEditor(env, path) {
     ["targetHpRatio", "目标剩余生命比例", { min: 0, max: 1, step: 0.01 }],
     ["burnBreakAt", "外部灼燃爆发秒数（-1 关闭）", { min: -1, max: 900, step: 0.1 }],
     ["priorDefeats", "夕已完成的击倒数", { min: 0, step: 1 }],
+    ["sakikoNotes", "丰川祥子场上其他颂乐音符", { min: 0, max: 12, step: 1 }],
+    ["hoshiCloseAt", "斩业星熊 S3 提前停技秒数（0 自然结束）", { min: 0, max: 32 }],
+    ["hoshiShieldHits", "斩业星熊 S2 每个目标飞盾命中数", { min: 0, max: 12, step: 1 }],
+    ["clemLaunchDelay", "克莱门莎 S2 放逐舱飞行秒数", { min: 0, max: 1.5 }],
+    ["clemVortexAt", "克莱门莎 S2 漩涡首次命中秒数（-1 关闭）", { min: -1, max: 16 }],
   ]) + '<div class="fields two">' +
+    checkbox("新约能天使 S2 成功偷取攻速", ap + "angel2Steal", a.angel2Steal) +
+    checkbox("新约能天使 S3 首轮投递命中", ap + "angel2Delivery", a.angel2Delivery) +
+    checkbox("丰川祥子 S2 使用风琴音色", ap + "sakikoOrgan", a.sakikoOrgan) +
+    checkbox("丰川祥子 S2 处于 Fever", ap + "sakikoFever", a.sakikoFever) +
     checkbox("另有狙击干员在场", ap + "sniperAlly", a.sniperAlly) +
     checkbox("雪猎目标不移动", ap + "stillTarget", a.stillTarget) +
     checkbox("允许黄金盟誓、打字机或耀阳接敌", ap + "seasonToken", a.seasonToken) +
@@ -268,7 +280,7 @@ export function assumptionEditor(env, path) {
     checkbox("目标持续处于烛煌灼烧地段", ap + "blazeTerrain", a.blazeTerrain) +
     checkbox("目标在远牙普攻范围外的正前方", ap + "farLine", a.farLine) +
     checkbox("目标在奥斯塔正前一排", ap + "frontRow", a.frontRow) +
-    checkbox("灵知／薇薇安娜等到蓄满再开技", ap + "chargedSkill", a.chargedSkill) +
+    checkbox("灵知／薇薇安娜／重岳 S1 等到蓄满再开技", ap + "chargedSkill", a.chargedSkill) +
     checkbox("场上有海怪（艾丽妮）", ap + "seabornEnemy", a.seabornEnemy) + "</div>";
   const mods = fields([["atkFlat", "攻击直接加算", { min: -1000000 }], ["atkRate", "攻击直接乘算比例", { min: -1 }],
     ["atkFinalAdd", "攻击最终加算", { min: -1000000 }], ["atkFactor", "攻击最终乘算倍率"],

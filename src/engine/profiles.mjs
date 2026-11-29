@@ -3,6 +3,8 @@ import { priorityModules, prioritySkill } from "./priority.mjs";
 import { expandedModules, expandedOperators, expandedSkill } from "./season-output.mjs";
 import { additionalModules, additionalOperators, additionalSkill } from "./extended-output.mjs";
 
+import { specialistModules, specialistOperators, specialistSkill } from "./specialist-output.mjs";
+
 const healBranches = new Set(["physician", "ringhealer", "healer", "wandermedic", "chainhealer", "bard"]);
 const artsBranches = new Set(["artsfghter", "corecaster", "splashcaster", "primcaster", "slower",
   "underminer", "incantationmedic", "ritualist", "mystic", "chain", "alchemist", "blessing"]);
@@ -26,10 +28,10 @@ const modeledModuleFamilies = new Set([
 export function basicProfile(op) {
   const branch = op.branchId;
   const code = op.charId.split("_").at(-1);
-  const review = reviewedCharacters.has(code) || expandedOperators.has(code) || additionalOperators.has(code);
+  const review = reviewedCharacters.has(code) || expandedOperators.has(code) || additionalOperators.has(code) || specialistOperators.has(code);
   const dormant = branch === "librator" || branch === "phalanx" || code === "skadi2" || code === "monstr";
   const isHeal = !dormant && healBranches.has(branch);
-  const complex = compositionBranches.has(branch) && code !== "oxi" && !expandedOperators.has(code);
+  const complex = compositionBranches.has(branch) && code !== "oxi" && !expandedOperators.has(code) && !specialistOperators.has(code);
   const arts = artsBranches.has(branch) || op.profession === "术师";
   let type = arts ? "arts" : "physical";
   if (dormant) type = branch === "phalanx" ? "arts" : code === "skadi2" || code === "monstr" ? "true" : "physical";
@@ -45,7 +47,7 @@ export function basicProfile(op) {
 }
 
 export function canModelModule(module, level) {
-  return !module || priorityModules.has(module.id) || expandedModules.has(module.id) || additionalModules.has(module.id) || (level === 1 && modeledModuleFamilies.has(module.id));
+  return !module || priorityModules.has(module.id) || expandedModules.has(module.id) || additionalModules.has(module.id) || specialistModules.has(module.id) || (level === 1 && modeledModuleFamilies.has(module.id));
 }
 
 export function skillProfile(skill) {
@@ -59,7 +61,7 @@ export function skillProfile(skill) {
   const strike = { ...buffs, kind: "strike", scale: p.atk_scale ?? 1, duration: 0 };
   const passive = { ...buffs, kind: "passive", duration: Math.max(0, skill.duration) };
   const unchanged = { kind: "instant", noDamage: true, duration: 0 };
-  const focused = prioritySkill(skill, buffs, strike) ?? expandedSkill(skill, buffs, strike) ?? additionalSkill(skill, buffs, strike);
+  const focused = prioritySkill(skill, buffs, strike) ?? expandedSkill(skill, buffs, strike) ?? additionalSkill(skill, buffs, strike) ?? specialistSkill(skill, buffs, strike);
   if (focused) return focused;
   if (/^skcom_(?:atk_up|quickattack|magic_rage|def_up)\[\d\]$/.test(skillId)) return buffs;
   if (/^skcom_(?:charge_cost|heal_self)\[\d\]$/.test(skillId)) return unchanged;

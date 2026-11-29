@@ -1,5 +1,6 @@
 import { attribute, attackTiming, modifier, damagePacket, normalizeAssumptions, normalizeEnemy, integerInput, numberInput, FORMULAS, TERMS, EVENT, EPSILON, bound } from "./rules.mjs";
 import { associatedBonds, equippedOperator, resolveBonds, SEASON_RECORD, seasonModifiers } from "./season.mjs";
+import { candidateSkill, chongCanLift, chongMarkProbability, specialistEffects, specialistModules, specialistOperators, specialistPackets } from "./specialist-output.mjs";
 import { basicProfile, skillProfile, canModelModule } from "./profiles.mjs";
 import { priorityEffects, priorityModules, priorityPackets } from "./priority.mjs";
 import { expandedModules, expandedOperators, outputEffects } from "./season-output.mjs";
@@ -40,7 +41,9 @@ export function prepareCombat(db, config, env) {
   const specialBranch = ["snhunt", "veen", "ebnhlz", "sbell2", "whitw2", "alga"].includes(profile.code);
   if (expandedOperators.has(profile.code) && (op.userImported || specialBranch && !state.branchParams))
     return { error: "缺少专属特性或天赋的可验证数据。可在数据状态恢复内置资料", op };
-  const source = stateSkill(state, config.skill);
+  if (specialistOperators.has(profile.code) && op.userImported)
+    return { error: "该干员的专属机制需要内置赛季资料。可在数据状态恢复内置资料", op };
+  const source = !config.skill || config.skill === "default" ? candidateSkill(op, state) ?? stateSkill(state, config.skill) : stateSkill(state, config.skill);
   const skill = skillProfile(source);
   if (profile.code === "aglina" && source?.index > 0) {
     profile.enabled = false;
@@ -62,9 +65,13 @@ export function prepareCombat(db, config, env) {
   const talentRank = integerInput(config.potential, 0, 0, op.potentials.length);
   const talents = state.talents.map((candidates, slot) => {
     const talent = candidates.filter(item => (item.potential ?? 0) <= talentRank).at(-1);
-    const upgrade = (priorityModules.has(armor?.id) || expandedModules.has(armor?.id) || additionalModules.has(armor?.id)) && modulePhase?.effects.filter(item =>
+    const upgrade = (priorityModules.has(armor?.id) || expandedModules.has(armor?.id) || additionalModules.has(armor?.id) || specialistModules.has(armor?.id)) && modulePhase?.effects.filter(item =>
       item.slot === slot && item.name && (item.potential ?? 0) <= talentRank).at(-1);
-    return talent && upgrade ? { ...talent, ...upgrade, name: talent.name, params: { ...talent.params, ...upgrade.params } } : talent;
+    return talent && upgrade ? { ...talent, ...upgrade, name: talent.name, params: { ...talent.params, ...upgrade.params,
+      ...(armor?.id === "uniequip_003_chyue" && slot === 0 ? {
+        prob: Math.max(talent.params.prob, upgrade.params.prob),
+        damage_scale: upgrade.params.damage_scale + (talent.potential > 0 && !upgrade.potential ? 0.05 : 0),
+      } : {}) } } : talent;
   }).filter(Boolean);
   const moduleBase = Object.assign({}, ...(modulePhase?.effects ?? [])
     .filter(item => item.slot == null || item.slot === -1).map(item => item.params));
@@ -107,6 +114,14 @@ export function prepareCombat(db, config, env) {
   if (enemy.boss) messages.push("领袖使用当前选定抗性，阶段减伤、护盾与相性需另行指定");
   if (skill.assumed) messages.push(skill.assumed);
   if (skill.canOvercharge && assumptions.chargedSkill) messages.push("蓄力场景按双倍技力开技");
+  if (profile.code === "angel" && armor?.id === "uniequip_003_angel" && gearRank >= 2)
+    messages.push("静态值按已叠满物理穿透估算，时间轴逐击叠层和超时清空");
+  if (profile.code === "oblvns")
+    messages.push("音符以配置的阻挡状态发射，命中和同时在场音符数采用场景估算");
+  if (profile.code === "chyue" && !source)
+    messages.push("静态止戈采用持续接敌下的标记覆盖率");
+  if (profile.code === "hsgma2" && armor && assumptions.incomingEvery > 0 && source?.id !== "skchr_hsgma2_1")
+    messages.push("无迹受击附伤在时间轴计入");
   if (profile.code === "fartth") messages.push("凝神的静态普攻取指定快照时刻，时间轴按最近受伤时间更新");
   if (enemy.weight == null && ["irene", "ju", "heyak"].includes(profile.code))
     messages.push("未指定敌方重量，暂不计重量相关的浮空和倍率");
@@ -273,6 +288,7 @@ export function combatFrame(prepared, rt, time, skillActive = false, targetEnemy
   priorityEffects(ctx, fx, model, mod);
   outputEffects(ctx, fx, model, mod);
   additionalEffects(ctx, fx, model, mod);
+  specialistEffects(ctx, fx, model, mod);
   addModuleEffects(ctx, fx, mod);
   seasonModifiers(ctx, fx);
   if (skillActive) {
@@ -306,8 +322,9 @@ export function combatFrame(prepared, rt, time, skillActive = false, targetEnemy
   });
   const type = model.type ?? ctx.profile.type;
   let isAttack = !model.stop && (model.attack || ctx.profile.enabled);
+  if (model.groundOnly && ctx.enemy.airborne) isAttack = false;
   if (model.eliteOnly && !(ctx.enemy.elite || ctx.enemy.boss)) isAttack = false;
-  if (ctx.enemy.airborne && !model.airborneAttack && !(model.lion && a.blocked > 0) &&
+  if (ctx.enemy.airborne && !model.airborneAttack && !(ctx.profile.code === "clemnt" && a.blocked > 0) && !(model.lion && a.blocked > 0) &&
       (ctx.profile.code === "wisdel" || ctx.op.position === "MELEE" && ctx.op.branchId !== "lord")) isAttack = false;
   const specs = { hits: (ctx.assumptions.blocked > 0 ? model.hitsBlocked : null) ?? model.hits ?? ctx.profile.hits,
     targets: model.targets ?? ctx.profile.targets, mainHits: model.mainHits, type,
@@ -326,13 +343,14 @@ export function combatFrame(prepared, rt, time, skillActive = false, targetEnemy
 }
 
 export function targetLimit(value, block, enemy, assumptions) {
-  const maximum = value === "all" ? enemy.targets : value === "blocked" ? Math.max(1, Math.min(assumptions.blocked, block)) : value ?? 1;
+  const maximum = value === "all" ? enemy.targets : value === "blocked" ? Math.max(1, Math.min(assumptions.blocked, block)) :
+    value === "strictly-blocked" ? Math.min(assumptions.blocked, block) : value ?? 1;
   return Math.min(enemy.targets, maximum);
 }
 
 export function packetsForAttack(frame, options = {}) {
   const { specs, attrs, model, fx, op } = frame;
-  const count = (options.groundOnly || model.groundOnly) && frame.enemy.airborne ? 0 :
+  const count = (options.groundOnly ?? model.groundOnly) && frame.enemy.airborne ? 0 :
     targetLimit(options.targets ?? specs.targets, attrs.block, frame.enemy, frame.assumption);
   const packet = {
     type: options.type ?? specs.type, atk: options.atk ?? attrs.atk, scale: options.scale ?? specs.scale,
@@ -341,7 +359,9 @@ export function packetsForAttack(frame, options = {}) {
     currentHpRatio: options.currentHpRatio, marksLogos: frame.ctx.profile.code === "logos" && !options.nonAttack,
     label: options.label ?? (frame.ctx.skillActive ? frame.source?.name ?? "技能" : "普通攻击"),
     source: options.source ?? op.name, guaranteedCrit: options.guaranteedCrit ?? model.guaranteedCrit,
-    nonAttack: !!options.nonAttack, derived: !!options.derived, injuryRatio: options.injuryRatio,
+    nonAttack: !!options.nonAttack, derived: !!options.derived,
+    injuryRatio: options.injuryRatio ?? (options.nonAttack ? undefined : model.injuryRatio),
+    injuryKind: options.injuryKind ?? (options.nonAttack ? undefined : model.injuryKind),
   };
   packet.noSource = !!options.noSource;
   const hits = options.hits ?? specs.hits;
@@ -359,7 +379,7 @@ export function attackPacketsForTarget(frame, description, options, order, cente
     return [{ ...description.packet, scale: frame.model.sideScale * frame.fx.atkMultiplier }];
   const packet = order === 0 && frame.model.firstTargetScale && !options.nonAttack ?
     { ...description.packet, scale: frame.model.firstTargetScale * frame.fx.atkMultiplier } : description.packet;
-  return priorityPackets(frame, packet, options, order, count, individualHits, centers);
+  return specialistPackets(frame, packet, options, individualHits) ?? priorityPackets(frame, packet, options, order, count, individualHits, centers);
 }
 
 export function packetResults(frame, packet, random) {
@@ -376,7 +396,13 @@ export function packetResults(frame, packet, random) {
   if (packet.burnWave && frame.enemy.elementKind === "burn") base.type = "element";
   if (base.type === "arts" || base.weak) base.artsExtraAtk = frame.fx.artsExtraAtk ?? 0;
   if (!random && packet.hitChance != null) base.weight = (base.weight ?? 1) * packet.hitChance;
-  const crits = packet.injuryKind || packet.noSource || packet.noCrit ? [] : frame.fx.crit;
+  const crits = base.type === "injury" || packet.noSource || packet.noCrit ? [] : [...frame.fx.crit];
+  const clem = frame.ctx.profile.code === "clemnt" && base.type === "physical" && !packet.noSource && !packet.noCrit ?
+    frame.ctx.talents[0]?.params : null;
+  if (clem?.prob_normal) {
+    const reduced = attribute(frame.enemy.def, effects.defMods) < (frame.enemy.initialDef ?? frame.enemy.def);
+    crits.push({ prob: reduced ? clem.prob_special : clem.prob_normal, scale: clem.t1_atk_scale });
+  }
   let cases = [base];
   const power = frame.fx.controlledPower;
   if (power && !packet.noSource && !packet.nonAttack && !packet.derived) {
@@ -404,9 +430,20 @@ export function packetResults(frame, packet, random) {
       ...(probability > 0 ? [{ ...p, armorPierced: true, weight: (p.weight ?? 1) * probability }] : []),
     ]);
   }
+  const mark = !packet.noSource && !packet.derived && base.type === "physical" ? frame.fx.chongMark : null;
+  if (mark) {
+    const marked = chongMarkProbability(frame);
+    const chance = packet.chongLift ? chongCanLift(frame) ? marked : 0 : marked;
+    cases = cases.flatMap(p => [
+      ...(!packet.chongLift && chance < 1 ? [{ ...p, weight: (p.weight ?? 1) * (1 - chance) }] : []),
+      ...(chance > 0 ? [{ ...p, chongMarked: true, weight: (p.weight ?? 1) * chance }] : []),
+    ]);
+  }
   return cases.map(packetCase => {
     const applied = packetCase.armorPierced ? { ...effects, defPenRate: (effects.defPenRate ?? 0) + penetration.amount } : effects;
-    const result = damagePacket(packetCase, frame.enemy, applied);
+    const damageEffects = packetCase.chongMarked ? { ...applied,
+      damageScales: [...(applied.damageScales ?? []), mark.damage_scale] } : applied;
+    const result = damagePacket(packetCase, frame.enemy, damageEffects);
     return { ...result, weight: packetCase.weight ?? 1 };
   });
 }

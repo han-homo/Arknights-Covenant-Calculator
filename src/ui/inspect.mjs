@@ -157,7 +157,7 @@ function operatorInspection(db, op, stateKey, coverage) {
   const traitRows = state.traits.map(t => '<article class="rule-card"><h3>' + html(t.type ?? "卫戍特质") +
     '</h3><p class="sub profile-copy">' + html(t.text) + "</p>" + parameterTable(t.params) + "</article>").join("");
   const skillRows = state.skills.map(skill => '<article class="rule-card"><h3>' + html(skill.name) +
-    (skill.index === state.defaultSkill ? ' <span class="small-muted">赛季预设</span>' : "") + "</h3>" +
+    (!op.candidate && skill.index === state.defaultSkill ? ' <span class="small-muted">赛季预设</span>' : "") + "</h3>" +
     '<p class="sub profile-copy">' + html(skill.description) + "</p>" +
     facts([["技能等级", skill.level], ["回复类型", spNames[skill.recovery] ?? skill.recovery],
       ["技力", skill.initialSp + " / " + skill.spCost], ["持续数据", skill.duration], ["可充能", skill.charges],

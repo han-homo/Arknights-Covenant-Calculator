@@ -363,6 +363,40 @@ try {
   await click('[data-set="env.bondMode"][data-value="manual"]');
   console.log("PASS Shapeshifter conversion updates damage and the explicit lineup's covenant membership");
 
+  const specialistExamples = [
+    ["diy5.char_4182_oblvns", "丰川祥子"], ["diy6.char_1041_angel2", "新约能天使"], ["diy5.char_1044_hsgma2", "斩业星熊"],
+    ["diy6.char_2024_chyue", "重岳"], ["diy5.char_103_angel", "能天使"], ["char_4231_clemnt", "克莱门莎"],
+  ];
+  for (const [operator, name] of specialistExamples) {
+    await field("config.operator", operator);
+    await poll(async () => (await readText(".hero-name")) === name, "specialist " + name);
+    const skillLabel = await readText('[data-path="config.skill"] option[value="default"]');
+    assert.match(skillLabel, operator.startsWith("diy") ? /^推荐计算/ : /赛季预设.*风暴潮/);
+    assert.ok(Number((await readSkillHit()).replace(/,/g, "")) > 0, name + " skill hit");
+    assert.ok(Number((await readKpi(3)).replace(/,/g, "")) > 0, name + " cycle DPS");
+    if (name === "重岳") {
+      assert.equal(await readKpi(2), "—");
+      await field("config.skillFrames", 30);
+      await poll(async () => Number((await readKpi(2)).replace(/,/g, "")) > 0, "Chongyue measured skill window");
+    } else assert.ok(Number((await readKpi(2)).replace(/,/g, "")) > 0, name + " skill DPS");
+  }
+  const dryVortex = await readKpi(2);
+  await field("env.assumptions.clemVortexAt", 2.5);
+  await poll(async () => Number((await readKpi(2)).replace(/,/g, "")) > Number(dryVortex.replace(/,/g, "")), "Clemensia live vortex DPS");
+  await field("config.skill", "skchr_clemnt_3");
+  await field("env.assumptions.seconds", 220);
+  await click('[data-set="env.analysisMode"][data-value="timeline"]');
+  await route("details");
+  const clemDetails = await readText("#output");
+  assert.ok(clemDetails.includes("与海为敌 · 剩余弹药"));
+  assert.ok(clemDetails.includes("与海为敌 · 侵蚀齐射"));
+  await capture("specialist-clemensia.png");
+  await route("single");
+  await click('[data-set="env.analysisMode"][data-value="static"]');
+  await field("env.assumptions.seconds", 60);
+  await field("env.assumptions.clemVortexAt", -1);
+  console.log("PASS six additional operators, recommended candidate skills, cast frame input and corrosion ammo timeline");
+
   const skillPresetExamples = [
     ["char_4009_irene", "艾丽妮"], ["char_4026_vulpis", "忍冬"], ["char_4098_vvana", "薇薇安娜"],
     ["char_1014_nearl2", "耀骑士临光"], ["char_291_aglina", "安洁莉娜"], ["char_4088_hodrer", "赫德雷"],

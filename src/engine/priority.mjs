@@ -66,7 +66,7 @@ export function priorityImpacts(frame) {
       label: source.name,
     }));
     case "ammo": return Array.from({ length: model.ammo }, (_, i) => ({
-      at: frameTime(assumption.firstAttack) + i * interval, hits: 1, label: source.name,
+      at: frameTime(assumption.firstAttack) + i * interval, hits: model.hits ?? 1, label: source.name,
     }));
     case "waves": {
       const half = secondsToFrames(model.duration / 2);

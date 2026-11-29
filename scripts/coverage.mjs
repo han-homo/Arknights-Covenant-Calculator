@@ -4,6 +4,7 @@ import { covenantCoverage } from "../src/engine/season.mjs";
 import { basicProfile, skillProfile } from "../src/engine/profiles.mjs";
 import { calculate } from "../src/engine/timeline.mjs";
 import { expandedOperators } from "../src/engine/season-output.mjs";
+import { specialistOperators } from "../src/engine/specialist-output.mjs";
 import { additionalOperators } from "../src/engine/extended-output.mjs";
 
 const path = name => new URL("../" + name, import.meta.url);
@@ -78,6 +79,24 @@ const outputPresetRows = codes => db.operators.filter(op => op.id === op.charId 
   }));
 const expandedRows = outputPresetRows(expandedOperators);
 const additionalRows = outputPresetRows(additionalOperators);
+const specialistRows = priorityDb.operators.filter(op => specialistOperators.has(op.charId.split("_").at(-1)) &&
+  (op.candidate || op.id === op.charId)).map(op => ({
+  id: op.id, name: op.name, tier: op.tier, candidate: !!op.candidate, source: op.source,
+  states: Object.fromEntries(phases.map(state => {
+    const data = op.states[state];
+    return [state, {
+      phase: data.phase, level: data.actualLevel, skillLevel: data.skillLevel, panel: data.panel,
+      module: data.module, moduleLevel: data.moduleLevel, traits: data.traits.map(trait => trait.id),
+      skills: data.skills.map(skill => {
+        const result = calculate(priorityDb, { operator: op.id, state, skill: skill.id }, testEnvironment, { fast: true });
+        return { id: skill.id, name: skill.name, status: result.status, skillDps: Number.isFinite(result.skill?.dps),
+          cycleDps: Number.isFinite(result.cycleDps), timing: result.skill?.frame.timing.frames,
+          requiresMeasuredWindow: result.ctx.skill.kind === "instant" };
+      }),
+    }];
+  })),
+}));
+const specialistStates = specialistRows.flatMap(op => Object.values(op.states).flatMap(state => state.skills));
 const expandedSkillCount = new Set(expandedRows.flatMap(op => op.states.elite.skills)).size;
 const metricCoverage = expandedRows.flatMap(op => Object.values(op.states));
 const durationNote = state => state.skillDps ? state.cycleDps ? "技能及全周期" : "技能" : "全周期，瞬发窗待实测";
@@ -168,6 +187,15 @@ const markdown = [
   table(["干员", "阶", "预设技能", "初始", "精锐"], additionalRows.map(op => [op.name, op.tier,
     op.states.initial.presetName, durationNote(op.states.initial), durationNote(op.states.elite)])),
   "",
+  "## 第四批六名干员",
+  "",
+  "覆盖 18 个独立技能及 " + specialistStates.length + " 个阶位与养成组合。以下为未填实测帧时，静态技能 DPS 和全周期 DPS 均有数值的组合数。",
+  "瞬发技能可录入实测帧。克莱门莎三技能的全周期需在时间轴中观测到第二次开技。详见 [第四批干员适配](第四批干员适配.md)。",
+  "",
+  table(["干员", "阶", "身份", "初始", "精锐"], specialistRows.map(op => [
+    op.name, op.tier, op.candidate ? "自选候选" : "固定干员", priorityCheck(op.states.initial.skills), priorityCheck(op.states.elite.skills),
+  ])),
+  "",
   "## 盟约计算覆盖",
   "",
   Object.entries(bondGroups).map(([label, count]) => label + " " + count + " 项").join(" · ") + "。",
@@ -181,7 +209,7 @@ const markdown = [
 writeFileSync(path("docs/覆盖率.md"), markdown, "utf8");
 writeFileSync(path("data/coverage.json"), JSON.stringify({
   schema: 1, season: db.meta.id, collected: db.meta.date,
-  counts: stat, total: db.operators.length, unique, targets: distinctEnemy, bondGroups, bonds: dataBonds, operators: rows, priorityOperators: priorityRows, expandedOperators: expandedRows, additionalOperators: additionalRows,
+  counts: stat, total: db.operators.length, unique, targets: distinctEnemy, bondGroups, bonds: dataBonds, operators: rows, priorityOperators: priorityRows, expandedOperators: expandedRows, additionalOperators: additionalRows, specialistOperators: specialistRows,
 }, null, 2) + "\n", "utf8");
 console.log(JSON.stringify({ operators: db.operators.length, unique, stages: stat, basic: report.normal,
   mappedSkills: report.mappedSkills, totalSkills: report.totalSkills, prioritySkills: skillCount,
