@@ -3,6 +3,7 @@ import { associatedBonds, equippedOperator, resolveBonds, SEASON_RECORD, seasonM
 import { basicProfile, skillProfile, canModelModule } from "./profiles.mjs";
 import { priorityEffects, priorityModules, priorityPackets } from "./priority.mjs";
 import { expandedModules, expandedOperators, outputEffects } from "./season-output.mjs";
+import { additionalEffects, additionalModules } from "./extended-output.mjs";
 
 const rawModifierKeys = { ATK: "atk", DEF: "def", MAX_HP: "hp", MAGIC_RESISTANCE: "res",
   ATTACK_SPEED: "aspd", BASE_ATTACK_TIME: "interval", SP_RECOVERY_PER_SEC: "sp", BLOCK_CNT: "block" };
@@ -41,6 +42,10 @@ export function prepareCombat(db, config, env) {
     return { error: "缺少专属特性或天赋的可验证数据。可在数据状态恢复内置资料", op };
   const source = stateSkill(state, config.skill);
   const skill = skillProfile(source);
+  if (profile.code === "aglina" && source?.index > 0) {
+    profile.enabled = false;
+    profile.mode = "dormant";
+  }
   const armorId = config.module === "none" ? null : config.module && config.module !== "default" ?
     config.module : state.moduleLevel > 0 ? state.module : null;
   const armor = state.phase >= 2 && armorId ? op.modules.find(item => item.id === armorId) : null;
@@ -57,7 +62,7 @@ export function prepareCombat(db, config, env) {
   const talentRank = integerInput(config.potential, 0, 0, op.potentials.length);
   const talents = state.talents.map((candidates, slot) => {
     const talent = candidates.filter(item => (item.potential ?? 0) <= talentRank).at(-1);
-    const upgrade = (priorityModules.has(armor?.id) || expandedModules.has(armor?.id)) && modulePhase?.effects.filter(item =>
+    const upgrade = (priorityModules.has(armor?.id) || expandedModules.has(armor?.id) || additionalModules.has(armor?.id)) && modulePhase?.effects.filter(item =>
       item.slot === slot && item.name && (item.potential ?? 0) <= talentRank).at(-1);
     return talent && upgrade ? { ...talent, ...upgrade, name: talent.name, params: { ...talent.params, ...upgrade.params } } : talent;
   }).filter(Boolean);
@@ -101,6 +106,10 @@ export function prepareCombat(db, config, env) {
   }
   if (enemy.boss) messages.push("领袖使用当前选定抗性，阶段减伤、护盾与相性需另行指定");
   if (skill.assumed) messages.push(skill.assumed);
+  if (skill.canOvercharge && assumptions.chargedSkill) messages.push("蓄力场景按双倍技力开技");
+  if (profile.code === "fartth") messages.push("凝神的静态普攻取指定快照时刻，时间轴按最近受伤时间更新");
+  if (enemy.weight == null && ["irene", "ju", "heyak"].includes(profile.code))
+    messages.push("未指定敌方重量，暂不计重量相关的浮空和倍率");
   if (profile.code === "veen") messages.push("普攻与技能使用固定持续接敌场景的逐帧模拟，弹射假设目标相邻");
   if (profile.code === "ebnhlz" && assumptions.initialEnergy > 0 && skill.trap)
     messages.push("静态首轮采用填写的存能。持续接敌下后续各轮使用零存能，时间轴按实际储存更新");
@@ -263,6 +272,7 @@ export function combatFrame(prepared, rt, time, skillActive = false, targetEnemy
   addTalentModifiers(ctx, fx, model, mod);
   priorityEffects(ctx, fx, model, mod);
   outputEffects(ctx, fx, model, mod);
+  additionalEffects(ctx, fx, model, mod);
   addModuleEffects(ctx, fx, mod);
   seasonModifiers(ctx, fx);
   if (skillActive) {
@@ -309,7 +319,8 @@ export function combatFrame(prepared, rt, time, skillActive = false, targetEnemy
     frail: fx.frail, typeFrail: fx.typeFrail, typeScales: fx.typeScales };
   const cost = Math.max(0, ctx.source?.spCost ?? 0);
   const min = Math.min(cost, Math.max(1, ...fx.spCostTerms.map(term => term.minimum)));
-  const adjustedCost = Math.max(min, Math.ceil(cost * fx.spCostTerms.reduce((product, term) => product * term.factor, 1) - 1e-9));
+  const adjustedCost = (fx.chargeRequired ?? 1) *
+    Math.max(min, Math.ceil(cost * fx.spCostTerms.reduce((product, term) => product * term.factor, 1) - 1e-9));
   return { attrs: result, interval: timing.seconds, timing, fx, specs, enemy: ctx.enemy, model, damageEffects, rawMods: ctx.rawMods,
     adjustedCost, source: ctx.source, op: ctx.op, assumption: a, ctx };
 }
@@ -325,7 +336,8 @@ export function packetsForAttack(frame, options = {}) {
     targetLimit(options.targets ?? specs.targets, attrs.block, frame.enemy, frame.assumption);
   const packet = {
     type: options.type ?? specs.type, atk: options.atk ?? attrs.atk, scale: options.scale ?? specs.scale,
-    weak: specs.weak && !options.precomputed, noCrit: !!options.precomputed, burnWave: !!options.burnWave,
+    weak: specs.weak && !options.precomputed && !options.noSource, noCrit: !!options.precomputed || !!options.noSource, burnWave: !!options.burnWave,
+    fixed: options.fixed,
     currentHpRatio: options.currentHpRatio, marksLogos: frame.ctx.profile.code === "logos" && !options.nonAttack,
     label: options.label ?? (frame.ctx.skillActive ? frame.source?.name ?? "技能" : "普通攻击"),
     source: options.source ?? op.name, guaranteedCrit: options.guaranteedCrit ?? model.guaranteedCrit,
@@ -345,13 +357,17 @@ export function attackPacketsForTarget(frame, description, options, order, cente
     index === 0 ? description.packet : { ...description.packet, label: "点题 · 持续伤害", derived: true, nonAttack: true, noCrit: true });
   if (frame.model.sideScale && frame.ctx.profile.code === "mantra" && order > 0 && !options.nonAttack)
     return [{ ...description.packet, scale: frame.model.sideScale * frame.fx.atkMultiplier }];
-  return priorityPackets(frame, description.packet, options, order, count, individualHits, centers);
+  const packet = order === 0 && frame.model.firstTargetScale && !options.nonAttack ?
+    { ...description.packet, scale: frame.model.firstTargetScale * frame.fx.atkMultiplier } : description.packet;
+  return priorityPackets(frame, packet, options, order, count, individualHits, centers);
 }
 
 export function packetResults(frame, packet, random) {
   const effects = packet.noSource ? { defMods: frame.damageEffects.defMods, resMods: frame.damageEffects.resMods,
     frail: frame.damageEffects.frail, typeFrail: frame.damageEffects.typeFrail } : frame.damageEffects;
   const base = { ...packet };
+  if (frame.fx.airbornePower && frame.enemy.airborne && !packet.derived && !packet.noSource)
+    base.scale = (base.scale ?? 1) * frame.fx.airbornePower;
   if (packet.currentHpRatio) {
     const hp = frame.enemy.ordinaryHp ?? frame.enemy.remainingHp ?? frame.enemy.hp;
     base.fixed = Math.max(packet.atk * packet.scale, hp * packet.currentHpRatio);
@@ -362,6 +378,15 @@ export function packetResults(frame, packet, random) {
   if (!random && packet.hitChance != null) base.weight = (base.weight ?? 1) * packet.hitChance;
   const crits = packet.injuryKind || packet.noSource || packet.noCrit ? [] : frame.fx.crit;
   let cases = [base];
+  const power = frame.fx.controlledPower;
+  if (power && !packet.noSource && !packet.nonAttack && !packet.derived) {
+    const controlled = frame.enemy.bound || ["stun", "bind"].includes(frame.enemy.status);
+    const probability = controlled ? 1 : random || frame.enemy.stunImmune ? 0 : power.chance;
+    cases = [
+      ...(probability < 1 ? [{ ...base, scale: base.scale * power.normal, weight: (base.weight ?? 1) * (1 - probability) }] : []),
+      ...(probability > 0 ? [{ ...base, scale: base.scale * power.controlled, weight: (base.weight ?? 1) * probability }] : []),
+    ];
+  }
   for (const [index, crit] of crits.entries()) {
     const prob = base.guaranteedCrit && index === 0 && frame.fx.guaranteedOpCrit ? 1 : bound(crit.prob, 0, 1);
     const enhance = p => ({ ...p, scale: (p.scale ?? 1) * (crit.scale ?? 1),
@@ -371,5 +396,17 @@ export function packetResults(frame, packet, random) {
       ...(prob > 0 ? [{ ...enhance(p), weight: (p.weight ?? 1) * prob }] : []),
     ]);
   }
-  return cases.map(packetCase => ({ ...damagePacket(packetCase, frame.enemy, effects), weight: packetCase.weight ?? 1 }));
+  const penetration = frame.fx.airbornePen;
+  if (penetration && base.type === "physical" && !base.noSource && !base.derived) {
+    const probability = frame.enemy.airborne ? 1 : penetration.prob;
+    cases = cases.flatMap(p => random ? [random() < probability ? { ...p, armorPierced: true } : p] : [
+      ...(probability < 1 ? [{ ...p, weight: (p.weight ?? 1) * (1 - probability) }] : []),
+      ...(probability > 0 ? [{ ...p, armorPierced: true, weight: (p.weight ?? 1) * probability }] : []),
+    ]);
+  }
+  return cases.map(packetCase => {
+    const applied = packetCase.armorPierced ? { ...effects, defPenRate: (effects.defPenRate ?? 0) + penetration.amount } : effects;
+    const result = damagePacket(packetCase, frame.enemy, applied);
+    return { ...result, weight: packetCase.weight ?? 1 };
+  });
 }

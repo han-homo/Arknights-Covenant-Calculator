@@ -4,6 +4,7 @@ import { covenantCoverage } from "../src/engine/season.mjs";
 import { basicProfile, skillProfile } from "../src/engine/profiles.mjs";
 import { calculate } from "../src/engine/timeline.mjs";
 import { expandedOperators } from "../src/engine/season-output.mjs";
+import { additionalOperators } from "../src/engine/extended-output.mjs";
 
 const path = name => new URL("../" + name, import.meta.url);
 const db = JSON.parse(readFileSync(path("data/season.json"), "utf8"));
@@ -55,7 +56,7 @@ const priorityRows = priorityChars.flatMap(charId => priorityDb.operators.filter
 const skillCount = new Set(priorityRows.flatMap(op => op.states.elite.map(skill => skill.id))).size;
 const priorityCheck = skills => skills.filter(skill => skill.skillDps && skill.cycleDps).length + " / " + skills.length;
 
-const expandedRows = db.operators.filter(op => op.id === op.charId && expandedOperators.has(op.id.split("_").at(-1)))
+const outputPresetRows = codes => db.operators.filter(op => op.id === op.charId && codes.has(op.id.split("_").at(-1)))
   .map(op => ({
     id: op.id, name: op.name, tier: op.tier, source: op.source,
     states: Object.fromEntries(phases.map(state => {
@@ -75,6 +76,8 @@ const expandedRows = db.operators.filter(op => op.id === op.charId && expandedOp
       }];
     })),
   }));
+const expandedRows = outputPresetRows(expandedOperators);
+const additionalRows = outputPresetRows(additionalOperators);
 const expandedSkillCount = new Set(expandedRows.flatMap(op => op.states.elite.skills)).size;
 const metricCoverage = expandedRows.flatMap(op => Object.values(op.states));
 const durationNote = state => state.skillDps ? state.cycleDps ? "技能及全周期" : "技能" : "全周期，瞬发窗待实测";
@@ -158,6 +161,13 @@ const markdown = [
   table(["干员", "阶", "预设技能", "初始", "精锐"], expandedRows.map(op => [op.name, op.tier,
     op.states.initial.presetName, durationNote(op.states.initial), durationNote(op.states.elite)])),
   "",
+  "## 第三批十五名干员",
+  "",
+  "新增 15 名具名干员的预设。灵知的零度爆发是瞬发技能，技能 DPS 使用实测动作帧。次要技能和场景假设见 [第三批输出适配](第三批输出适配.md)。",
+  "",
+  table(["干员", "阶", "预设技能", "初始", "精锐"], additionalRows.map(op => [op.name, op.tier,
+    op.states.initial.presetName, durationNote(op.states.initial), durationNote(op.states.elite)])),
+  "",
   "## 盟约计算覆盖",
   "",
   Object.entries(bondGroups).map(([label, count]) => label + " " + count + " 项").join(" · ") + "。",
@@ -171,7 +181,7 @@ const markdown = [
 writeFileSync(path("docs/覆盖率.md"), markdown, "utf8");
 writeFileSync(path("data/coverage.json"), JSON.stringify({
   schema: 1, season: db.meta.id, collected: db.meta.date,
-  counts: stat, total: db.operators.length, unique, targets: distinctEnemy, bondGroups, bonds: dataBonds, operators: rows, priorityOperators: priorityRows, expandedOperators: expandedRows,
+  counts: stat, total: db.operators.length, unique, targets: distinctEnemy, bondGroups, bonds: dataBonds, operators: rows, priorityOperators: priorityRows, expandedOperators: expandedRows, additionalOperators: additionalRows,
 }, null, 2) + "\n", "utf8");
 console.log(JSON.stringify({ operators: db.operators.length, unique, stages: stat, basic: report.normal,
   mappedSkills: report.mappedSkills, totalSkills: report.totalSkills, prioritySkills: skillCount,

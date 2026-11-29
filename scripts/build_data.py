@@ -270,7 +270,8 @@ def read_enemies(season, common):
     }
     records = []
     fields = dict(STATS, epDamageResistance="elementRes", epResistance="injuryRes",
-                  frozenImmune="frozenImmune", stunImmune="stunImmune")
+                  frozenImmune="frozenImmune", stunImmune="stunImmune",
+                  massLevel="weight", levitateImmune="levitateImmune")
     for key, fields_meta in selection.items():
         table = database.get(key, [])
         base = {}

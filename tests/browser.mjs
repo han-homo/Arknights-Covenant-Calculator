@@ -362,6 +362,27 @@ try {
   assert.ok(await client.evaluate("document.querySelector('.equipment-bonds') === null"));
   await click('[data-set="env.bondMode"][data-value="manual"]');
   console.log("PASS Shapeshifter conversion updates damage and the explicit lineup's covenant membership");
+
+  const skillPresetExamples = [
+    ["char_4009_irene", "艾丽妮"], ["char_4026_vulpis", "忍冬"], ["char_4098_vvana", "薇薇安娜"],
+    ["char_1014_nearl2", "耀骑士临光"], ["char_291_aglina", "安洁莉娜"], ["char_4088_hodrer", "赫德雷"],
+  ];
+  for (const [operator, name] of skillPresetExamples) {
+    await field("config.operator", operator);
+    await poll(async () => (await readText(".hero-name")) === name, "new operator " + name);
+    assert.ok(Number((await readKpi(2)).replace(/,/g, "")) > 0, name + " skill DPS");
+    assert.ok(Number((await readSkillHit()).replace(/,/g, "")) > 0, name + " projected hit");
+  }
+  await field("config.operator", "char_367_swllow");
+  assert.equal(await valueOf('[data-path="env.assumptions.agileNear"]'), "1");
+  const withoutAgile = await normalDps();
+  await field("env.addBond", "skillfulShip");
+  await field("env.bonds.skillfulShip.count", 2);
+  await poll(async () => Number((await normalDps()).replace(/,/g, "")) > Number(withoutAgile.replace(/,/g, "")), "default Agile aura");
+  await field("env.assumptions.agileNear", "0");
+  await poll(async () => (await normalDps()) === withoutAgile, "explicit exclusion from Agile coverage");
+  await field("env.assumptions.agileNear", "1");
+  console.log("PASS new seasonal output presets and default Agile coverage");
   await client.call("Emulation.setDeviceMetricsOverride", { width: 390, height: 900, deviceScaleFactor: 1, mobile: true });
   await click('[data-set="graph"][data-value="bondDps"]');
   assert.ok(await client.evaluate("document.documentElement.scrollWidth <= window.innerWidth + 1"));

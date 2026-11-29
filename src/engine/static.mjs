@@ -3,6 +3,7 @@ import { addBattleLayers, procPackets, safeExternalSources, startSupportedBondBu
 import { combatFrame, combatRuntime, packetResults, packetsForAttack, attackPacketsForTarget } from "./operators.mjs";
 import { priorityDuration, priorityImpacts, wisdelCenters, wisdelShadow } from "./priority.mjs";
 import { summonOutput, timingSlots, trapImpact } from "./season-output.mjs";
+import { levitationDuration, targetHealthRatio } from "./extended-output.mjs";
 
 export function estimateDuration(ctx, model, frame) {
   if (model.script && frame) return priorityDuration(frame);
@@ -84,9 +85,18 @@ export function staticHits(frame, options = {}) {
     const debuffRate = target === 0 ? frame.model.resDebuffRate : 0;
     const atTarget = debuffRate ? { ...frame, damageEffects: { ...frame.damageEffects,
       resMods: [...frame.damageEffects.resMods, modifier("res", "scale", debuffRate, frame.source.name, frame.op.source)] } } : frame;
-    const append = packet => packetResults(atTarget, packet);
+    let resolved = atTarget;
+    const append = packet => packetResults(resolved, packet);
     const beforeHit = options.nonAttack ? [] : procPackets(frame, EVENT.HIT, null, undefined, proc => proc.beforeHit);
+    let coldLayers = 0;
     for (const packet of packets) {
+      if (frame.ctx.profile.code === "gnosis" && (!packet.nonAttack || frame.model.coldPulse) && !packet.derived) {
+        coldLayers += frame.model.coldPulse ? frame.fx.chargeRequired ?? 1 : 1;
+        const alreadyCold = frame.enemy.status === "cold" ? 1 : 0;
+        const frozen = !frame.enemy.frozenImmune && (frame.enemy.status === "frozen" || coldLayers + alreadyCold >= 2);
+        const condition = frozen ? "frozen" : "cold";
+        resolved = combatFrame(frame.ctx, frame.ctx.rt, frame.ctx.time, frame.ctx.skillActive, { ...frame.enemy, status: condition });
+      }
       if (!packet.derived) for (const extra of beforeHit) {
         perTarget.push(...append({ ...extra, weight: extra.weight * (packet.weight ?? 1) }));
       }
@@ -236,7 +246,13 @@ function burstSummary(ctx, frame, duration) {
   if (kind === "reactive") return reactiveSummary(frame);
   const opening = model.opening ? staticHits(frame, model.opening) : { hit: 0, totalHit: 0, rows: [], allRows: [] };
   if (kind === "instant" || kind === "strike" || kind === "sequence") {
-    const all = kind === "sequence" ? model.sequence.map(step => staticHits(frame, step)) :
+    const initialFloat = kind === "sequence" && model.sequence[0]?.hitStatus?.kind === "levitate" ?
+      levitationDuration(frame.enemy, model.sequence[0].hitStatus) : 0;
+    const all = kind === "sequence" ? model.sequence.map((step, index) => {
+      const lifted = index > 0 && step.at < initialFloat - EPSILON;
+      const segment = lifted ? combatFrame(ctx, frame.ctx.rt, frame.ctx.time + step.at, true, { ...frame.enemy, airborne: true }) : frame;
+      return staticHits(segment, step);
+    }) :
       model.noDamage ? [] : [staticHits(frame, model.trap ? trapImpact(ctx, frame.ctx.rt.casts === 1 ? Math.min(3, ctx.assumptions.initialEnergy) +
         Number((ctx.enemy.elite || ctx.enemy.boss) && ctx.assumptions.initialEnergy > 3) : 0) :
         { nonAttack: kind === "instant" && !model.writerCycle })];
@@ -301,6 +317,16 @@ function burstSummary(ctx, frame, duration) {
   }
   if (duration > 0 && Number.isFinite(duration)) {
     const pulses = [model.prelude, model.closing].filter(Boolean).map(options => staticHits(frame, options));
+    if (model.thresholdHit && targetHealthRatio(frame.ctx) < model.thresholdHit.ratio)
+      pulses.push(staticHits(frame, { type: "physical", scale: model.thresholdHit.scale * frame.fx.atkMultiplier,
+        hits: 1, targets: "all", nonAttack: true, label: ctx.source.name + " · 低血追击" }));
+    if (model.markedDamage && (attacks || ctx.assumptions.incomingEvery > 0)) {
+      const first = Math.min(attacks ? firstAttack : Infinity, ctx.assumptions.incomingEvery || Infinity);
+      const pulsesCount = timingSlots(active, 1, Math.max(1, Math.ceil(first - EPSILON))).length;
+      const victims = attacks ? frame.specs.targets : 1;
+      if (pulsesCount) pulses.push(staticHits(frame, { type: "true", fixed: model.markedDamage,
+        hits: pulsesCount, targets: victims, nonAttack: true, noSource: true, derived: true, label: "死境硝烟 · 真伤" }));
+    }
     const token = summonHits(ctx, frame, duration);
     if (token.length) pulses.push({ hit: sumHp(token), totalHit: sumHp(token), rows: token, allRows: token });
     if (model.neuro) {
@@ -397,7 +423,8 @@ function makeStaticWindows(ctx, normal, skill, followups, warmup, recharge, reco
 export function staticComparison(ctx, withCurve = true) {
   const time = ctx.assumptions.deployAt + ctx.assumptions.snapshot;
   const normalRuntime = combatRuntime({ theory: true, offAt: ctx.assumptions.deployAt,
-    defStackCount: ctx.profile.code === "demetr" ? ctx.talents[0]?.params["attack@limited_stack_cnt"] : undefined });
+    defStackCount: ctx.profile.code === "demetr" ? ctx.talents[0]?.params["attack@limited_stack_cnt"] : undefined,
+    firstHitAt: Math.max(ctx.assumptions.deployAt, ctx.assumptions.enterAt) + frameTime(ctx.assumptions.firstAttack) });
   addBattleLayers(ctx, normalRuntime, EVENT.DEPLOY);
   startSupportedBondBuffs(ctx, normalRuntime, ctx.assumptions.deployAt, true);
   if (ctx.assumptions.snapshot > 0) {
@@ -414,9 +441,10 @@ export function staticComparison(ctx, withCurve = true) {
   const refill = modeled ? skillRecovery(ctx.source, normalFrame).time : null;
   const recharge = refill === null ? null : refill + ctx.assumptions.castDelay;
   function skillWindow(casts, wait) {
-    const liberator = ctx.profile.code === "mlynar";
     const idle = Number.isFinite(wait) ? wait : ctx.assumptions.snapshot;
-    const castAt = liberator ? ctx.assumptions.deployAt + idle : time;
+    const usesElapsed = ["fartth", "vulpis"].includes(ctx.profile.code);
+    const castAt = ctx.profile.code === "mlynar" ? ctx.assumptions.deployAt + idle :
+      usesElapsed ? Math.max(time, ctx.assumptions.deployAt + idle) : time;
     const rt = combatRuntime({ ...normalRuntime, casts, castAt, skillAttacks: 0, defStackCount: undefined, slashing: ctx.skill.script === "slashes",
       idleLock: idle, bondDelta: { ...normalRuntime.bondDelta }, traitCounters: { ...normalRuntime.traitCounters } });
     if (ctx.skill.kind !== "passive") {

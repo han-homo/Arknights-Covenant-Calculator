@@ -4,6 +4,7 @@ import { prepareCombat, combatRuntime, combatFrame, packetResults, packetsForAtt
 import { channelScale, priorityImpacts, wisdelCenters, wisdelShadow } from "./priority.mjs";
 import { staticComparison, estimateDuration } from "./static.mjs";
 import { summonOutput, timingSlots, trapImpact } from "./season-output.mjs";
+import { levitationDuration, targetHealthRatio } from "./extended-output.mjs";
 
 function newTarget(enemy) {
   return { alive: true, remaining: enemy.hp, dots: [], statuses: {}, triggered: new Set(), defReduction: 0,
@@ -92,10 +93,10 @@ function simulate(ctx, collectLog) {
     return combatFrame(ctx, { ...rt, resHits: target.resHits, resDebuff: target.resDebuff,
       logosMarked: target.logosUntil > now, birdFrailUntil: target.birdFrailUntil,
       writerDebuff: target.writerDebuff, defStackCount: target.demetrUntil > now ? target.demetrStack : 0,
-      droneStacks: target.droneStacks ?? 0 }, now, active, liveEnemy);
+      droneStacks: target.droneStacks ?? 0, firstHitAt: target.firstHitAt }, now, active, liveEnemy);
   };
   const hasEnemy = () => entered && targets.some(target => target.alive);
-  const spLimit = item => (skill?.charges || 1) * item.adjustedCost;
+  const spLimit = item => (model.canOvercharge && a.chargedSkill ? 1 : skill?.charges || 1) * item.adjustedCost;
   function gainSp(value, force = false) {
     if (!skill || !(value > 0) || ((!force) && (isActive || pendingActivation)) || offBoard) return;
     const item = frame();
@@ -115,6 +116,14 @@ function simulate(ctx, collectLog) {
     if (status.once && target.triggered.has(status.once)) return;
     if (status.prob < 1 && random() >= status.prob) return;
     if (status.once) target.triggered.add(status.once);
+    if (status.kind === "levitate") {
+      const current = targetAt(ctx.enemy, target, now);
+      const threshold = code === "heyak" ? ctx.talents[1]?.params.hp_ratio : null;
+      const lighter = threshold != null && targetHealthRatio({ enemy: current, assumptions: a }) > threshold;
+      const length = levitationDuration(current, status, lighter);
+      if (!(length > 0)) return;
+      status = { ...status, duration: length };
+    }
     const wasStunned = target.statuses.stun > now || ctx.enemy.status === "stun";
     const wasFrozen = target.statuses.frozen > now || ctx.enemy.status === "frozen";
     const frozen = adjustTargetStatus(target, status, now, ctx.enemy);
@@ -225,7 +234,14 @@ function simulate(ctx, collectLog) {
     const item = frame(index);
     const [result] = packetResults(item, packet, random);
     recordHit(result, index, packet, origin);
-    if (result.type !== "injury") checkExecution(index, item);
+    if (result.type !== "injury") {
+      checkExecution(index, item);
+      if (result.amount > 0 && origin === "operator" && !packet.derived) {
+        if (code === "vulpis") target.firstHitAt ??= now;
+        if (item.model.markedDamage) target.damageMark = rt.casts;
+      }
+      tryThresholdHit(index);
+    }
     if (packet.grantsSp) gainSp(packet.grantsSp);
     if (packet.injuryRatio && result.amount > 0) deal(index, { type: "injury", fixed: result.amount * packet.injuryRatio,
       injuryKind: "burn", label: packet.label + " · 损伤", derived: true, noCrit: true });
@@ -282,6 +298,17 @@ function simulate(ctx, collectLog) {
       }
     }
   }
+  function tryThresholdHit(index) {
+    const threshold = isActive ? model.thresholdHit : null;
+    const target = targets[index];
+    if (!threshold || !entered || !target.alive || target.triggered.has("ju-low-health")) return;
+    const current = frame(index);
+    if (targetHealthRatio(current.ctx) >= threshold.ratio) return;
+    target.triggered.add("ju-low-health");
+    deal(index, { type: "physical", atk: current.attrs.atk, scale: threshold.scale * current.fx.atkMultiplier,
+      label: skill.name + " · 低血追击", derived: true, noCrit: true });
+  }
+
   function doAttack(item, options = {}, countSp = true, isNormalAttack = true) {
     const packetInfo = packetsForAttack(item, options);
     const suggestions = ctx.skill.minEnemyHp && item.ctx.skillActive;
@@ -309,7 +336,11 @@ function simulate(ctx, collectLog) {
           if (targets[index].generation !== generation || !targets[index].alive) return;
           mark(EVENT.HIT, "目标 " + (index + 1));
           const target = targets[index];
-          if (i === 0 && options.hitStatus) applyStatus(target, options.hitStatus);
+          if (i === 0 && options.hitStatus && !options.groundOnly) applyStatus(target, options.hitStatus);
+          if (i === 0 && item.model.coldPulse) {
+            const status = { kind: "cold", duration: item.model.coldPulse, prob: 1 };
+            for (let layer = 0; layer < (item.fx.chargeRequired ?? 1); layer++) applyStatus(target, status);
+          }
           if (i === 0 && options.nonAttack && item.model.hitStatus && !options.hitStatus) applyStatus(target, item.model.hitStatus);
           if (!packet.nonAttack && !packet.derived) {
             if (i === 0 && item.fx.defStack) {
@@ -323,6 +354,7 @@ function simulate(ctx, collectLog) {
             for (const extra of procPackets(frame(index), EVENT.HIT, null, random, proc => proc.beforeHit)) deal(index, extra);
           }
           deal(index, { ...packet, refundOnKill: item.model.refundOnKill, firstVolley: options.firstVolley }, options.origin);
+          if (i === 0 && options.groundOnly && options.hitStatus && target.alive) applyStatus(target, options.hitStatus);
           if (!packet.nonAttack && veenPoison && target.alive) poisonVeen(target, 1);
           if (!packet.nonAttack && item.model.birdFrail) target.birdFrailUntil = now + item.model.fragileTime;
           if (!packet.nonAttack && code === "whitw2" && i === packets.length - 1)
@@ -529,6 +561,17 @@ function simulate(ctx, collectLog) {
     }
     if (model.lion || model.writer) startSeasonSummon(item);
     if (model.executeScale && hasEnemy()) targets.forEach((_, i) => checkExecution(i, frame(i)));
+    if (model.thresholdHit) targets.forEach((_, index) => tryThresholdHit(index));
+    if (model.markedDamage) {
+      const cast = rt.casts;
+      for (const offset of timingSlots(duration, 1, 1)) schedule(now + offset, () => {
+        if (!isActive || rt.casts !== cast) return;
+        targets.forEach((target, index) => {
+          if (target.damageMark === cast) deal(index, { type: "true", fixed: model.markedDamage,
+            noSource: true, derived: true, label: "死境硝烟 · 真伤" }, "environment");
+        });
+      });
+    }
     const tick = item.model.tick;
     if (tick?.every > 0) {
       const cast = rt.casts;
@@ -840,6 +883,8 @@ function simulate(ctx, collectLog) {
         if (code === "sbell2" && ctx.talents[1]?.params.cold)
           applyStatus(targets.find(target => target.alive), { kind: "cold", duration: ctx.talents[1].params.cold, prob: 1 });
         rt.takenDamage = true;
+        rt.lastDamageAt = now;
+        if (isActive && model.markedDamage) targets.find(target => target.alive).damageMark = rt.casts;
         mark(EVENT.TAKE_HIT);
         if (skill?.recovery === "INCREASE_WHEN_TAKEN_DAMAGE") gainSp(increment);
         const current = frame();

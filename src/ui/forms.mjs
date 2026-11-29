@@ -213,6 +213,7 @@ export function enemyEditor(db, env, path) {
     fold("异常、血量与抗性", '<div class="fields two">' +
       selectField("异常状态", ePath + ".status", enemy.status, Object.entries(statusNames)) +
       inputField("生命值", ePath + ".hp", enemy.hp) +
+      inputField("重量等级", ePath + ".weight", enemy.weight, { min: -10, max: 100, step: 1, placeholder: "未指定" }) +
       inputField("剑气判定生命值", ePath + ".ordinaryHp", enemy.ordinaryHp, { placeholder: "留空取常规值" }) +
       inputField("脆弱比例", ePath + ".frail", enemy.frail, { max: 10 }) +
       inputField("减伤比例", ePath + ".reduction", enemy.reduction, { max: 1 }) +
@@ -221,7 +222,7 @@ export function enemyEditor(db, env, path) {
       '</div><div class="fields two">' + checkbox("飞行单位", ePath + ".airborne", enemy.airborne) +
       checkbox("领袖单位", ePath + ".boss", enemy.boss) +
       checkbox("精英单位", ePath + ".elite", enemy.elite) +
-      checkbox("免疫冻结", ePath + ".frozenImmune", enemy.frozenImmune) + checkbox("无敌", ePath + ".immune", enemy.immune) + "</div>",
+      checkbox("免疫浮空", ePath + ".levitateImmune", enemy.levitateImmune) + checkbox("免疫冻结", ePath + ".frozenImmune", enemy.frozenImmune) + checkbox("无敌", ePath + ".immune", enemy.immune) + "</div>",
       path + ".enemyAdvanced");
 }
 
@@ -256,14 +257,19 @@ export function assumptionEditor(env, path) {
     ["actorHpRatio", "干员剩余生命比例", { min: 0, max: 1, step: 0.01 }],
     ["targetHpRatio", "目标剩余生命比例", { min: 0, max: 1, step: 0.01 }],
     ["burnBreakAt", "外部灼燃爆发秒数（-1 关闭）", { min: -1, max: 900, step: 0.1 }],
+    ["priorDefeats", "夕已完成的击倒数", { min: 0, step: 1 }],
   ]) + '<div class="fields two">' +
     checkbox("另有狙击干员在场", ap + "sniperAlly", a.sniperAlly) +
     checkbox("雪猎目标不移动", ap + "stillTarget", a.stillTarget) +
-    checkbox("计入黄金盟誓或打字机", ap + "seasonToken", a.seasonToken) +
+    checkbox("允许黄金盟誓、打字机或耀阳接敌", ap + "seasonToken", a.seasonToken) +
     checkbox("打字机邻近鸿雪", ap + "writerAdjacent", a.writerAdjacent) +
     checkbox("目标在鸿雪正前三格", ap + "closeLine", a.closeLine) +
     checkbox("目标来自真言最近入口", ap + "mantraEntrance", a.mantraEntrance) +
-    checkbox("目标持续处于烛煌灼烧地段", ap + "blazeTerrain", a.blazeTerrain) + "</div>";
+    checkbox("目标持续处于烛煌灼烧地段", ap + "blazeTerrain", a.blazeTerrain) +
+    checkbox("目标在远牙普攻范围外的正前方", ap + "farLine", a.farLine) +
+    checkbox("目标在奥斯塔正前一排", ap + "frontRow", a.frontRow) +
+    checkbox("灵知／薇薇安娜等到蓄满再开技", ap + "chargedSkill", a.chargedSkill) +
+    checkbox("场上有海怪（艾丽妮）", ap + "seabornEnemy", a.seabornEnemy) + "</div>";
   const mods = fields([["atkFlat", "攻击直接加算", { min: -1000000 }], ["atkRate", "攻击直接乘算比例", { min: -1 }],
     ["atkFinalAdd", "攻击最终加算", { min: -1000000 }], ["atkFactor", "攻击最终乘算倍率"],
     ["aspdAdd", "攻速加算", { min: -1000 }], ["speedScale", "攻速最终倍率"],
