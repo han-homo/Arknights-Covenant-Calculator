@@ -1,5 +1,6 @@
 import { attribute, attackTiming, modifier, damagePacket, normalizeAssumptions, normalizeEnemy, integerInput, numberInput, FORMULAS, TERMS, EVENT, EPSILON, bound } from "./rules.mjs";
 import { associatedBonds, equippedOperator, resolveBonds, SEASON_RECORD, seasonModifiers } from "./season.mjs";
+import { MORPHIS_CODE, MORPHIS_MODULE, morphisEffects, morphisSplash } from "./morphis.mjs";
 import { candidateSkill, chongCanLift, chongMarkProbability, specialistEffects, specialistModules, specialistOperators, specialistPackets } from "./specialist-output.mjs";
 import { basicProfile, skillProfile, canModelModule } from "./profiles.mjs";
 import { priorityEffects, priorityModules, priorityPackets } from "./priority.mjs";
@@ -14,16 +15,16 @@ const rawStage = { ADDITION: "add", ADDTION: "add", MULTIPLIER: "rate", FINAL_AD
 const attackThresholdNotes = {
   sargonShip: "其他干员的技能触发通过队友预设次数表示",
   egirShip: "吞噬按手动填写的目标基础攻击力结算，未运行站位与复活模型",
-  siracusaShip: "叙拉古 6 人的随机异常与范围真伤联动仍待验证",
+  siracusaShip: "静态叙拉古真伤取当前快照时点。裁度的随机异常与范围真伤由时间轴估算",
   lethaniaShip: "莱塔尼亚召唤物在时间轴里可按固定接敌距离估算",
-  kjeragShip: "雪山巨人的切换和独立输出仍待验证",
+  kjeragShip: "谢拉格寒风由时间轴施加。耶拉策略的雪山巨人按固定接敌估算",
 };
 const dynamicEquipmentIds = new Set(["trap_1131_acarm131", "trap_1155_acarm155", "trap_1040_acarm040",
   "trap_1132_acarm132", "trap_1149_acarm149", "trap_1151_acarm151", "trap_1062_acarm062",
   "trap_1140_acarm140", "trap_1068_acarm068", "trap_1158_acarm158", "trap_1125_acarm125", "trap_1154_acarm154"]);
 const extraStrategies = new Set(["band_amiya", "band_weakness", "band_ioleta", "band_qalaisa",
   "band_sargon", "band_kazimier", "band_siracusa", "band_price", "band_rich", "band_lmlee", "band_jesica",
-  "band_cannot", "band_fund", "band_mlynar", "band_kjerag", "band_harold", "band_pepe"]);
+  "band_cannot", "band_fund", "band_mlynar", "band_kjerag", "band_kjerag2", "band_harold", "band_pepe"]);
 
 export function stateSkill(opState, id) {
   if (id === "none") return null;
@@ -41,7 +42,7 @@ export function prepareCombat(db, config, env) {
   const specialBranch = ["snhunt", "veen", "ebnhlz", "sbell2", "whitw2", "alga"].includes(profile.code);
   if (expandedOperators.has(profile.code) && (op.userImported || specialBranch && !state.branchParams))
     return { error: "缺少专属特性或天赋的可验证数据。可在数据状态恢复内置资料", op };
-  if (specialistOperators.has(profile.code) && op.userImported)
+  if ((specialistOperators.has(profile.code) || profile.code === MORPHIS_CODE) && op.userImported)
     return { error: "该干员的专属机制需要内置赛季资料。可在数据状态恢复内置资料", op };
   const source = !config.skill || config.skill === "default" ? candidateSkill(op, state) ?? stateSkill(state, config.skill) : stateSkill(state, config.skill);
   const skill = skillProfile(source);
@@ -65,7 +66,7 @@ export function prepareCombat(db, config, env) {
   const talentRank = integerInput(config.potential, 0, 0, op.potentials.length);
   const talents = state.talents.map((candidates, slot) => {
     const talent = candidates.filter(item => (item.potential ?? 0) <= talentRank).at(-1);
-    const upgrade = (priorityModules.has(armor?.id) || expandedModules.has(armor?.id) || additionalModules.has(armor?.id) || specialistModules.has(armor?.id)) && modulePhase?.effects.filter(item =>
+    const upgrade = (priorityModules.has(armor?.id) || expandedModules.has(armor?.id) || additionalModules.has(armor?.id) || specialistModules.has(armor?.id) || armor?.id === MORPHIS_MODULE) && modulePhase?.effects.filter(item =>
       item.slot === slot && item.name && (item.potential ?? 0) <= talentRank).at(-1);
     return talent && upgrade ? { ...talent, ...upgrade, name: talent.name, params: { ...talent.params, ...upgrade.params,
       ...(armor?.id === "uniequip_003_chyue" && slot === 0 ? {
@@ -116,6 +117,7 @@ export function prepareCombat(db, config, env) {
   if (skill.canOvercharge && assumptions.chargedSkill) messages.push("蓄力场景按双倍技力开技");
   if (profile.code === "angel" && armor?.id === "uniequip_003_angel" && gearRank >= 2)
     messages.push("静态值按已叠满物理穿透估算，时间轴逐击叠层和超时清空");
+  if (profile.code === MORPHIS_CODE) messages.push("卡尔顿按接敌上限估算，时间轴只模拟已配置的受击量及固定站位");
   if (profile.code === "oblvns")
     messages.push("音符以配置的阻挡状态发射，命中和同时在场音符数采用场景估算");
   if (profile.code === "chyue" && !source)
@@ -289,6 +291,7 @@ export function combatFrame(prepared, rt, time, skillActive = false, targetEnemy
   outputEffects(ctx, fx, model, mod);
   additionalEffects(ctx, fx, model, mod);
   specialistEffects(ctx, fx, model, mod);
+  morphisEffects(ctx, fx, model);
   addModuleEffects(ctx, fx, mod);
   seasonModifiers(ctx, fx);
   if (skillActive) {
@@ -350,8 +353,10 @@ export function targetLimit(value, block, enemy, assumptions) {
 
 export function packetsForAttack(frame, options = {}) {
   const { specs, attrs, model, fx, op } = frame;
-  const count = (options.groundOnly ?? model.groundOnly) && frame.enemy.airborne ? 0 :
+  const directCount = (options.groundOnly ?? model.groundOnly) && frame.enemy.airborne ? 0 :
     targetLimit(options.targets ?? specs.targets, attrs.block, frame.enemy, frame.assumption);
+  const count = model.splash && frame.assumption.morphCluster && !options.nonAttack && directCount > 0 ?
+    frame.enemy.targets : directCount;
   const packet = {
     type: options.type ?? specs.type, atk: options.atk ?? attrs.atk, scale: options.scale ?? specs.scale,
     weak: specs.weak && !options.precomputed && !options.noSource, noCrit: !!options.precomputed || !!options.noSource, burnWave: !!options.burnWave,
@@ -365,7 +370,7 @@ export function packetsForAttack(frame, options = {}) {
   };
   packet.noSource = !!options.noSource;
   const hits = options.hits ?? specs.hits;
-  return { packet, count, hits, mainHits: Math.max(hits, specs.mainHits ?? 0),
+  return { packet, count, directCount, hits, mainHits: Math.max(hits, specs.mainHits ?? 0),
     extraHit: options.nonAttack ? 0 : fx.extraHit ?? 0 };
 }
 
@@ -379,7 +384,8 @@ export function attackPacketsForTarget(frame, description, options, order, cente
     return [{ ...description.packet, scale: frame.model.sideScale * frame.fx.atkMultiplier }];
   const packet = order === 0 && frame.model.firstTargetScale && !options.nonAttack ?
     { ...description.packet, scale: frame.model.firstTargetScale * frame.fx.atkMultiplier } : description.packet;
-  return specialistPackets(frame, packet, options, individualHits) ?? priorityPackets(frame, packet, options, order, count, individualHits, centers);
+  return morphisSplash(frame, { ...description, packet }, options, order, Math.min(count, description.directCount), individualHits) ??
+    specialistPackets(frame, packet, options, individualHits) ?? priorityPackets(frame, packet, options, order, count, individualHits, centers);
 }
 
 export function packetResults(frame, packet, random) {
@@ -388,6 +394,8 @@ export function packetResults(frame, packet, random) {
   const base = { ...packet };
   if (frame.fx.airbornePower && frame.enemy.airborne && !packet.derived && !packet.noSource)
     base.scale = (base.scale ?? 1) * frame.fx.airbornePower;
+  if (frame.fx.kaltonBlockedPower && !packet.noSource && !packet.nonAttack && !packet.derived)
+    base.scale = (base.scale ?? 1) * frame.fx.kaltonBlockedPower;
   if (packet.currentHpRatio) {
     const hp = frame.enemy.ordinaryHp ?? frame.enemy.remainingHp ?? frame.enemy.hp;
     base.fixed = Math.max(packet.atk * packet.scale, hp * packet.currentHpRatio);

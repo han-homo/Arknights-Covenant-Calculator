@@ -1,24 +1,24 @@
 {
   "schema": 1,
-  "season": "V3_1",
-  "collected": "2026-11-28",
+  "season": "V3_1_1",
+  "collected": "2026-12-02",
   "counts": {
     "initial": {
       "verified": 45,
-      "unavailable": 115,
+      "unavailable": 117,
       "healing": 13,
-      "estimate": 37
+      "estimate": 36
     },
     "elite": {
       "verified": 24,
-      "estimate": 58,
-      "unavailable": 115,
+      "estimate": 57,
+      "unavailable": 117,
       "healing": 13
     }
   },
-  "total": 210,
-  "unique": 156,
-  "targets": 284,
+  "total": 211,
+  "unique": 157,
+  "targets": 281,
   "bondGroups": {
     "部分": 14,
     "输出规则": 8,
@@ -37,7 +37,7 @@
       ],
       "thresholdType": "PEOPLE_COUNT",
       "coverage": "部分",
-      "description": "攻加与随机损伤；时间轴使用固定种子并假设五种损伤等概率",
+      "description": "六人时按攻击力计随机损伤；时间轴按新版全场恢复速度结算，损伤种类采用等概率",
       "source": "https://prts.wiki/w/卫戍协议·规程/PRTS盟约记录#S.W.E.E.P.盟约报告"
     },
     {
@@ -79,7 +79,7 @@
       ],
       "thresholdType": "PEOPLE_COUNT",
       "coverage": "部分",
-      "description": "普通与寒冷／冻结倍率；雪山巨人的自动形态和路径待校验",
+      "description": "寒风与寒冷／冻结增伤；耶拉替换为独立的雪山巨人接敌估算",
       "source": "https://prts.wiki/w/卫戍协议·规程/PRTS盟约记录#S.W.E.E.P.盟约报告"
     },
     {
@@ -107,7 +107,7 @@
       ],
       "thresholdType": "PEOPLE_COUNT",
       "coverage": "部分",
-      "description": "部署期攻速和策略替换的独立伤害；6 人异常组合待校验",
+      "description": "部署期攻速、隐匿期概率真伤；裁度改为两种异常触发范围真伤",
       "source": "https://prts.wiki/w/卫戍协议·规程/PRTS盟约记录#S.W.E.E.P.盟约报告"
     },
     {
@@ -1657,6 +1657,73 @@
       }
     },
     {
+      "id": "char_4169_caledo",
+      "name": "镜匠",
+      "tier": 1,
+      "category": "preset",
+      "verification": "data-matched",
+      "source": "https://prts.wiki/w/%E9%95%9C%E5%8C%A0",
+      "attack": {
+        "type": "physical",
+        "hits": 1,
+        "targets": 1,
+        "mode": "attack",
+        "checkedProfile": false
+      },
+      "states": {
+        "initial": {
+          "status": "unavailable",
+          "requestedPhase": 1,
+          "phase": 1,
+          "level": 55,
+          "skillLevel": 4,
+          "module": null,
+          "moduleLevel": 0,
+          "skills": [
+            {
+              "id": "skchr_caledo_1",
+              "name": "无公差切割",
+              "level": 4,
+              "handler": "unavailable",
+              "supported": false
+            },
+            {
+              "id": "skchr_caledo_2",
+              "name": "“多面镜”",
+              "level": 4,
+              "handler": "unavailable",
+              "supported": false
+            }
+          ]
+        },
+        "elite": {
+          "status": "unavailable",
+          "requestedPhase": 2,
+          "phase": 2,
+          "level": 50,
+          "skillLevel": 7,
+          "module": "uniequip_002_caledo",
+          "moduleLevel": 1,
+          "skills": [
+            {
+              "id": "skchr_caledo_1",
+              "name": "无公差切割",
+              "level": 7,
+              "handler": "unavailable",
+              "supported": false
+            },
+            {
+              "id": "skchr_caledo_2",
+              "name": "“多面镜”",
+              "level": 7,
+              "handler": "unavailable",
+              "supported": false
+            }
+          ]
+        }
+      }
+    },
+    {
       "id": "char_499_kaitou",
       "name": "折光",
       "tier": 2,
@@ -2796,73 +2863,6 @@
       }
     },
     {
-      "id": "char_4221_ju",
-      "name": "矩",
-      "tier": 2,
-      "category": "preset",
-      "verification": "data-matched",
-      "source": "https://prts.wiki/w/%E7%9F%A9",
-      "attack": {
-        "type": "physical",
-        "hits": 1,
-        "targets": 1,
-        "mode": "attack",
-        "checkedProfile": true
-      },
-      "states": {
-        "initial": {
-          "status": "estimate",
-          "requestedPhase": 1,
-          "phase": 1,
-          "level": 60,
-          "skillLevel": 4,
-          "module": null,
-          "moduleLevel": 0,
-          "skills": [
-            {
-              "id": "skchr_ju_1",
-              "name": "良弓难张",
-              "level": 4,
-              "handler": "strike",
-              "supported": true
-            },
-            {
-              "id": "skchr_ju_2",
-              "name": "良翼难乘",
-              "level": 4,
-              "handler": "buff",
-              "supported": true
-            }
-          ]
-        },
-        "elite": {
-          "status": "estimate",
-          "requestedPhase": 2,
-          "phase": 2,
-          "level": 55,
-          "skillLevel": 7,
-          "module": "uniequip_002_ju",
-          "moduleLevel": 1,
-          "skills": [
-            {
-              "id": "skchr_ju_1",
-              "name": "良弓难张",
-              "level": 7,
-              "handler": "strike",
-              "supported": true
-            },
-            {
-              "id": "skchr_ju_2",
-              "name": "良翼难乘",
-              "level": 7,
-              "handler": "buff",
-              "supported": true
-            }
-          ]
-        }
-      }
-    },
-    {
       "id": "char_274_astesi",
       "name": "星极",
       "tier": 2,
@@ -3259,6 +3259,73 @@
               "level": 7,
               "handler": "buff",
               "supported": true
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "char_4078_bdhkgt",
+      "name": "截云",
+      "tier": 2,
+      "category": "preset",
+      "verification": "data-matched",
+      "source": "https://prts.wiki/w/%E6%88%AA%E4%BA%91",
+      "attack": {
+        "type": "physical",
+        "hits": 1,
+        "targets": "all",
+        "mode": "attack",
+        "checkedProfile": false
+      },
+      "states": {
+        "initial": {
+          "status": "unavailable",
+          "requestedPhase": 1,
+          "phase": 1,
+          "level": 60,
+          "skillLevel": 4,
+          "module": null,
+          "moduleLevel": 0,
+          "skills": [
+            {
+              "id": "skchr_bdhkgt_1",
+              "name": "探前路",
+              "level": 4,
+              "handler": "unavailable",
+              "supported": false
+            },
+            {
+              "id": "skchr_bdhkgt_2",
+              "name": "掷旧尘",
+              "level": 4,
+              "handler": "unavailable",
+              "supported": false
+            }
+          ]
+        },
+        "elite": {
+          "status": "unavailable",
+          "requestedPhase": 2,
+          "phase": 2,
+          "level": 55,
+          "skillLevel": 7,
+          "module": "uniequip_002_bdhkgt",
+          "moduleLevel": 1,
+          "skills": [
+            {
+              "id": "skchr_bdhkgt_1",
+              "name": "探前路",
+              "level": 7,
+              "handler": "unavailable",
+              "supported": false
+            },
+            {
+              "id": "skchr_bdhkgt_2",
+              "name": "掷旧尘",
+              "level": 7,
+              "handler": "unavailable",
+              "supported": false
             }
           ]
         }
@@ -5027,73 +5094,6 @@
       }
     },
     {
-      "id": "char_455_nothin",
-      "name": "乌有",
-      "tier": 3,
-      "category": "preset",
-      "verification": "data-matched",
-      "source": "https://prts.wiki/w/%E4%B9%8C%E6%9C%89",
-      "attack": {
-        "type": "physical",
-        "hits": 1,
-        "targets": 1,
-        "mode": "attack",
-        "checkedProfile": false
-      },
-      "states": {
-        "initial": {
-          "status": "unavailable",
-          "requestedPhase": 2,
-          "phase": 2,
-          "level": 1,
-          "skillLevel": 4,
-          "module": null,
-          "moduleLevel": 0,
-          "skills": [
-            {
-              "id": "skchr_nothin_1",
-              "name": "知难而退",
-              "level": 4,
-              "handler": "unavailable",
-              "supported": false
-            },
-            {
-              "id": "skchr_nothin_2",
-              "name": "阴晴圆缺",
-              "level": 4,
-              "handler": "unavailable",
-              "supported": false
-            }
-          ]
-        },
-        "elite": {
-          "status": "unavailable",
-          "requestedPhase": 2,
-          "phase": 2,
-          "level": 60,
-          "skillLevel": 7,
-          "module": "uniequip_002_nothin",
-          "moduleLevel": 1,
-          "skills": [
-            {
-              "id": "skchr_nothin_1",
-              "name": "知难而退",
-              "level": 7,
-              "handler": "unavailable",
-              "supported": false
-            },
-            {
-              "id": "skchr_nothin_2",
-              "name": "阴晴圆缺",
-              "level": 7,
-              "handler": "unavailable",
-              "supported": false
-            }
-          ]
-        }
-      }
-    },
-    {
       "id": "char_1036_fang2",
       "name": "历阵锐枪芬",
       "tier": 3,
@@ -5543,6 +5543,73 @@
               "level": 7,
               "handler": "doubleStage",
               "supported": true
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "char_308_swire",
+      "name": "诗怀雅",
+      "tier": 3,
+      "category": "preset",
+      "verification": "data-matched",
+      "source": "https://prts.wiki/w/%E8%AF%97%E6%80%80%E9%9B%85",
+      "attack": {
+        "type": "physical",
+        "hits": 1,
+        "targets": 1,
+        "mode": "attack",
+        "checkedProfile": false
+      },
+      "states": {
+        "initial": {
+          "status": "unavailable",
+          "requestedPhase": 2,
+          "phase": 2,
+          "level": 1,
+          "skillLevel": 4,
+          "module": null,
+          "moduleLevel": 0,
+          "skills": [
+            {
+              "id": "skchr_swire_1",
+              "name": "指挥调度",
+              "level": 4,
+              "handler": "unavailable",
+              "supported": false
+            },
+            {
+              "id": "skchr_swire_2",
+              "name": "协同作战",
+              "level": 4,
+              "handler": "unavailable",
+              "supported": false
+            }
+          ]
+        },
+        "elite": {
+          "status": "unavailable",
+          "requestedPhase": 2,
+          "phase": 2,
+          "level": 60,
+          "skillLevel": 7,
+          "module": "uniequip_002_swire",
+          "moduleLevel": 1,
+          "skills": [
+            {
+              "id": "skchr_swire_1",
+              "name": "指挥调度",
+              "level": 7,
+              "handler": "unavailable",
+              "supported": false
+            },
+            {
+              "id": "skchr_swire_2",
+              "name": "协同作战",
+              "level": 7,
+              "handler": "unavailable",
+              "supported": false
             }
           ]
         }
@@ -18042,7 +18109,7 @@
             "block": 1
           },
           "traits": [
-            "garrison_73_a"
+            "garrison_74_a"
           ],
           "preset": "skchr_aosta_2",
           "presetName": "影钉",
@@ -18078,7 +18145,7 @@
             "block": 1
           },
           "traits": [
-            "garrison_73_b"
+            "garrison_74_b"
           ],
           "preset": "skchr_aosta_2",
           "presetName": "影钉",
@@ -18122,7 +18189,7 @@
             "block": 1
           },
           "traits": [
-            "garrison_123_a"
+            "garrison_251_a"
           ],
           "preset": "skchr_utage_2",
           "presetName": "落地斩·破门",
@@ -18157,7 +18224,7 @@
             "block": 1
           },
           "traits": [
-            "garrison_123_b"
+            "garrison_251_b"
           ],
           "preset": "skchr_utage_2",
           "presetName": "落地斩·破门",
@@ -18173,86 +18240,6 @@
           "status": "estimate",
           "skills": [
             "skchr_utage_2"
-          ]
-        }
-      }
-    },
-    {
-      "id": "char_4221_ju",
-      "name": "矩",
-      "tier": 2,
-      "source": "https://prts.wiki/w/%E7%9F%A9",
-      "states": {
-        "initial": {
-          "phase": 1,
-          "level": 60,
-          "skillLevel": 4,
-          "module": null,
-          "moduleLevel": 0,
-          "panel": {
-            "atk": 783,
-            "hp": 1243,
-            "def": 95,
-            "res": 0,
-            "interval": 2.4,
-            "aspd": 100,
-            "sp": 1,
-            "block": 1
-          },
-          "traits": [
-            "garrison_35_a"
-          ],
-          "preset": "skchr_ju_2",
-          "presetName": "良翼难乘",
-          "sp": 47,
-          "initialSp": 21,
-          "recovery": "INCREASE_WITH_TIME",
-          "charges": 1,
-          "rawDuration": 30,
-          "normalFrames": 72,
-          "skillFrames": 72,
-          "skillDps": true,
-          "cycleDps": true,
-          "status": "estimate",
-          "skills": [
-            "skchr_ju_1",
-            "skchr_ju_2"
-          ]
-        },
-        "elite": {
-          "phase": 2,
-          "level": 55,
-          "skillLevel": 7,
-          "module": "uniequip_002_ju",
-          "moduleLevel": 1,
-          "panel": {
-            "atk": 933,
-            "hp": 1499,
-            "def": 113,
-            "res": 0,
-            "interval": 2.4,
-            "aspd": 100,
-            "sp": 1,
-            "block": 1
-          },
-          "traits": [
-            "garrison_35_b"
-          ],
-          "preset": "skchr_ju_2",
-          "presetName": "良翼难乘",
-          "sp": 44,
-          "initialSp": 22,
-          "recovery": "INCREASE_WITH_TIME",
-          "charges": 1,
-          "rawDuration": 30,
-          "normalFrames": 72,
-          "skillFrames": 72,
-          "skillDps": true,
-          "cycleDps": true,
-          "status": "estimate",
-          "skills": [
-            "skchr_ju_1",
-            "skchr_ju_2"
           ]
         }
       }
@@ -18360,7 +18347,7 @@
             "block": 2
           },
           "traits": [
-            "garrison_74_a"
+            "garrison_239_a"
           ],
           "preset": "skchr_vulpis_3",
           "presetName": "隐狐之艺",
@@ -18396,7 +18383,7 @@
             "block": 2
           },
           "traits": [
-            "garrison_74_b"
+            "garrison_239_b"
           ],
           "preset": "skchr_vulpis_3",
           "presetName": "隐狐之艺",
@@ -18934,8 +18921,7 @@
             "block": 2
           },
           "traits": [
-            "garrison_167_a",
-            "garrison_169_a"
+            "garrison_167_a"
           ],
           "preset": "skchr_irene_3",
           "presetName": "判决",
@@ -18971,8 +18957,7 @@
             "block": 2
           },
           "traits": [
-            "garrison_167_b",
-            "garrison_169_b"
+            "garrison_167_b"
           ],
           "preset": "skchr_irene_3",
           "presetName": "判决",
@@ -19544,6 +19529,212 @@
               "skillDps": true,
               "cycleDps": true,
               "timing": 23,
+              "requiresMeasuredWindow": false
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "diy5.char_4152_morphs",
+      "name": "莫菲丝",
+      "tier": 5,
+      "candidate": true,
+      "source": "https://prts.wiki/w/%E8%8E%AB%E8%8F%B2%E4%B8%9D",
+      "states": {
+        "initial": {
+          "phase": 2,
+          "level": 1,
+          "skillLevel": 4,
+          "panel": {
+            "atk": 567,
+            "hp": 1299,
+            "def": 114,
+            "res": 20,
+            "interval": 1.6,
+            "aspd": 100,
+            "sp": 1,
+            "block": 1
+          },
+          "module": null,
+          "moduleLevel": 0,
+          "traits": [],
+          "skills": [
+            {
+              "id": "skchr_morphs_1",
+              "name": "群星高高挂",
+              "status": "estimate",
+              "skillDps": false,
+              "cycleDps": true,
+              "timing": 48,
+              "requiresMeasuredWindow": true
+            },
+            {
+              "id": "skchr_morphs_2",
+              "name": "闹钟静悄悄",
+              "status": "estimate",
+              "skillDps": true,
+              "cycleDps": true,
+              "timing": 31,
+              "requiresMeasuredWindow": false
+            },
+            {
+              "id": "skchr_morphs_3",
+              "name": "美梦无尽时",
+              "status": "estimate",
+              "skillDps": true,
+              "cycleDps": true,
+              "timing": 48,
+              "requiresMeasuredWindow": false
+            }
+          ]
+        },
+        "elite": {
+          "phase": 2,
+          "level": 60,
+          "skillLevel": 7,
+          "panel": {
+            "atk": 639,
+            "hp": 1586,
+            "def": 130,
+            "res": 20,
+            "interval": 1.6,
+            "aspd": 100,
+            "sp": 1,
+            "block": 1
+          },
+          "module": null,
+          "moduleLevel": 1,
+          "traits": [],
+          "skills": [
+            {
+              "id": "skchr_morphs_1",
+              "name": "群星高高挂",
+              "status": "estimate",
+              "skillDps": false,
+              "cycleDps": true,
+              "timing": 48,
+              "requiresMeasuredWindow": true
+            },
+            {
+              "id": "skchr_morphs_2",
+              "name": "闹钟静悄悄",
+              "status": "estimate",
+              "skillDps": true,
+              "cycleDps": true,
+              "timing": 29,
+              "requiresMeasuredWindow": false
+            },
+            {
+              "id": "skchr_morphs_3",
+              "name": "美梦无尽时",
+              "status": "estimate",
+              "skillDps": true,
+              "cycleDps": true,
+              "timing": 48,
+              "requiresMeasuredWindow": false
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "diy6.char_4152_morphs",
+      "name": "莫菲丝",
+      "tier": 6,
+      "candidate": true,
+      "source": "https://prts.wiki/w/%E8%8E%AB%E8%8F%B2%E4%B8%9D",
+      "states": {
+        "initial": {
+          "phase": 2,
+          "level": 1,
+          "skillLevel": 4,
+          "panel": {
+            "atk": 567,
+            "hp": 1299,
+            "def": 114,
+            "res": 20,
+            "interval": 1.6,
+            "aspd": 100,
+            "sp": 1,
+            "block": 1
+          },
+          "module": null,
+          "moduleLevel": 0,
+          "traits": [],
+          "skills": [
+            {
+              "id": "skchr_morphs_1",
+              "name": "群星高高挂",
+              "status": "estimate",
+              "skillDps": false,
+              "cycleDps": true,
+              "timing": 48,
+              "requiresMeasuredWindow": true
+            },
+            {
+              "id": "skchr_morphs_2",
+              "name": "闹钟静悄悄",
+              "status": "estimate",
+              "skillDps": true,
+              "cycleDps": true,
+              "timing": 31,
+              "requiresMeasuredWindow": false
+            },
+            {
+              "id": "skchr_morphs_3",
+              "name": "美梦无尽时",
+              "status": "estimate",
+              "skillDps": true,
+              "cycleDps": true,
+              "timing": 48,
+              "requiresMeasuredWindow": false
+            }
+          ]
+        },
+        "elite": {
+          "phase": 2,
+          "level": 60,
+          "skillLevel": 7,
+          "panel": {
+            "atk": 639,
+            "hp": 1586,
+            "def": 130,
+            "res": 20,
+            "interval": 1.6,
+            "aspd": 100,
+            "sp": 1,
+            "block": 1
+          },
+          "module": null,
+          "moduleLevel": 3,
+          "traits": [],
+          "skills": [
+            {
+              "id": "skchr_morphs_1",
+              "name": "群星高高挂",
+              "status": "estimate",
+              "skillDps": false,
+              "cycleDps": true,
+              "timing": 48,
+              "requiresMeasuredWindow": true
+            },
+            {
+              "id": "skchr_morphs_2",
+              "name": "闹钟静悄悄",
+              "status": "estimate",
+              "skillDps": true,
+              "cycleDps": true,
+              "timing": 29,
+              "requiresMeasuredWindow": false
+            },
+            {
+              "id": "skchr_morphs_3",
+              "name": "美梦无尽时",
+              "status": "estimate",
+              "skillDps": true,
+              "cycleDps": true,
+              "timing": 48,
               "requiresMeasuredWindow": false
             }
           ]

@@ -225,6 +225,7 @@ export function enemyEditor(db, env, path) {
       '</div><div class="fields two">' + checkbox("飞行单位", ePath + ".airborne", enemy.airborne) +
       checkbox("领袖单位", ePath + ".boss", enemy.boss) +
       checkbox("精英单位", ePath + ".elite", enemy.elite) +
+      checkbox("免疫沉睡", ePath + ".sleepImmune", enemy.sleepImmune) + checkbox("免疫恐惧", ePath + ".fearImmune", enemy.fearImmune) +
       checkbox("免疫浮空", ePath + ".levitateImmune", enemy.levitateImmune) + checkbox("免疫冻结", ePath + ".frozenImmune", enemy.frozenImmune) + checkbox("无敌", ePath + ".immune", enemy.immune) + "</div>",
       path + ".enemyAdvanced");
 }
@@ -248,7 +249,7 @@ export function assumptionEditor(env, path) {
     checkbox("已在流沙地面内", ap + "sandContact", a.sandContact) +
     checkbox("已触发突袭迁移", ap + "raidLanded", a.raidLanded) +
     checkbox("一个乐部在场", ap + "orchestra", a.orchestra) +
-    checkbox("时间轴模拟莱塔尼亚召唤", ap + "covenantSummons", a.covenantSummons) +
+    checkbox("时间轴模拟莱塔尼亚／耶拉召唤", ap + "covenantSummons", a.covenantSummons) +
     checkbox("深海猎人在范围内", ap + "abyssalAlly", a.abyssalAlly) +
     checkbox("海嗣与干员范围重叠", ap + "summonOverlap", a.summonOverlap) +
     checkbox("起始已受到伤害", ap + "damageTaken", a.damageTaken);
@@ -261,12 +262,20 @@ export function assumptionEditor(env, path) {
     ["targetHpRatio", "目标剩余生命比例", { min: 0, max: 1, step: 0.01 }],
     ["burnBreakAt", "外部灼燃爆发秒数（-1 关闭）", { min: -1, max: 900, step: 0.1 }],
     ["priorDefeats", "夕已完成的击倒数", { min: 0, step: 1 }],
+    ["kaltonContact", "莫菲丝 可接敌卡尔顿上限", { min: 0, max: 7, step: 1 }],
+    ["kaltonStarting", "莫菲丝 战斗开始时已有卡尔顿", { min: 0, max: 4, step: 1 }],
+    ["kaltonWaltz", "莫菲丝 初始圆舞曲层数", { min: 0, max: 18, step: 1 }],
+    ["morphStars", "莫菲丝 S1 初始星星", { min: 0, max: 5, step: 1 }],
+    ["morphIncomingDamage", "莫菲丝 每次受击的转移前伤害", { min: 0 }],
+    ["tailorTypes", "裁度 随机异常种类数（0 关闭估算）", { min: 0, max: 8, step: 1 }],
     ["sakikoNotes", "丰川祥子场上其他颂乐音符", { min: 0, max: 12, step: 1 }],
     ["hoshiCloseAt", "斩业星熊 S3 提前停技秒数（0 自然结束）", { min: 0, max: 32 }],
     ["hoshiShieldHits", "斩业星熊 S2 每个目标飞盾命中数", { min: 0, max: 12, step: 1 }],
     ["clemLaunchDelay", "克莱门莎 S2 放逐舱飞行秒数", { min: 0, max: 1.5 }],
     ["clemVortexAt", "克莱门莎 S2 漩涡首次命中秒数（-1 关闭）", { min: -1, max: 16 }],
   ]) + '<div class="fields two">' +
+    checkbox("莫菲丝 敌人彼此处于溅射范围", ap + "morphCluster", a.morphCluster) +
+    checkbox("莫菲丝 攻击目标由卡尔顿阻挡", ap + "kaltonBlocked", a.kaltonBlocked) +
     checkbox("新约能天使 S2 成功偷取攻速", ap + "angel2Steal", a.angel2Steal) +
     checkbox("新约能天使 S3 首轮投递命中", ap + "angel2Delivery", a.angel2Delivery) +
     checkbox("丰川祥子 S2 使用风琴音色", ap + "sakikoOrgan", a.sakikoOrgan) +

@@ -12,7 +12,7 @@ export function procPackets(frame, event, result, random, allow = () => true) {
     const count = proc.count ?? 1;
     const fixed = proc.damageRatio !== undefined ? (result.amount / primary) * proc.damageRatio : proc.fixed;
     const packet = { ...proc, atk: frame.attrs.atk, fixed, weight, source: frame.op.name,
-      weak: frame.specs.weak && proc.type !== "injury", noCrit: proc.damageRatio !== undefined };
+      weak: frame.specs.weak && proc.type !== "injury" && proc.type !== "true", noCrit: proc.damageRatio !== undefined };
     return Array.from({ length: count }, () =>
       random && proc.separateRolls && probability < 1 && random() >= probability ? null : packet).filter(Boolean);
   });
@@ -108,7 +108,7 @@ export function addElement(target, kind, amount, time, boss, recoveryRate = 1) {
 }
 
 export function adjustTargetStatus(target, status, now, enemy) {
-  if (status.kind === "stun" && enemy.stunImmune) return false;
+  if (status.kind === "stun" && enemy.stunImmune || status.kind === "fear" && enemy.fearImmune) return false;
   if (status.kind === "cold" && target.statuses.cold > now && !enemy.frozenImmune) {
     target.statuses.frozen = Math.max(target.statuses.cold, now + status.duration, target.statuses.frozen ?? 0);
     delete target.statuses.cold;

@@ -154,7 +154,7 @@ function assign(path, value) {
 function enemyPreset(env, resetFlags = false) {
   const selected = db.enemies.find(record => record.id === env.enemyId);
   if (!selected) {
-    if (resetFlags) env.enemy = normalizeEnemy({ ...env.enemy, boss: false, elite: false, ordinaryHp: null, weight: null, levitateImmune: false, frozenImmune: false, stunImmune: false });
+    if (resetFlags) env.enemy = normalizeEnemy({ ...env.enemy, boss: false, elite: false, ordinaryHp: null, weight: null, levitateImmune: false, frozenImmune: false, stunImmune: false, sleepImmune: false, fearImmune: false });
     return;
   }
   env.enemy = normalizeEnemy({ ...env.enemy, ...selected.panel, boss: selected.boss || selected.grade === "BOSS",
@@ -162,6 +162,7 @@ function enemyPreset(env, resetFlags = false) {
     hp: selected.hpByMode?.[env.difficulty] ?? selected.panel.hp,
     status: "normal", airborne: selected.airborne ?? false, weight: selected.panel.weight ?? null,
     levitateImmune: selected.panel.levitateImmune ?? false,
+    sleepImmune: selected.panel.sleepImmune ?? false, fearImmune: selected.panel.fearImmune ?? false,
   });
 }
 
@@ -228,13 +229,14 @@ function scheduleResults() {
 }
 
 function loadConfigFile(payload) {
-  if (payload?.kind !== "regulation-dps-config" || payload.schema !== 1 || payload.season !== db.meta.id || !payload.state) {
+  const compatible = payload?.season && [db.meta.id, db.meta.previousConfigId].includes(payload.season);
+  if (payload?.kind !== "regulation-dps-config" || payload.schema !== 1 || !compatible || !payload.state) {
     throw new Error("请选择规程序列Ⅰ导出的配置 JSON");
   }
   ui = cleanUI(payload.state, db);
   persistUI(ui);
   drawLayout();
-  toast("配置已导入");
+  toast(payload.season === db.meta.id ? "配置已导入" : "旧配置已迁移至当前规则");
 }
 
 function loadDataFile(payload) {

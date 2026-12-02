@@ -5,15 +5,17 @@ import { additionalModules, additionalOperators, additionalSkill } from "./exten
 
 import { specialistModules, specialistOperators, specialistSkill } from "./specialist-output.mjs";
 
+import { MORPHIS_MODULE, morphisSkill } from "./morphis.mjs";
+
 const healBranches = new Set(["physician", "ringhealer", "healer", "wandermedic", "chainhealer", "bard"]);
 const artsBranches = new Set(["artsfghter", "corecaster", "splashcaster", "primcaster", "slower",
-  "underminer", "incantationmedic", "ritualist", "mystic", "chain", "alchemist", "blessing"]);
+  "underminer", "incantationmedic", "ritualist", "mystic", "chain", "alchemist", "blessing", "soulcaster"]);
 const splashBranches = new Set(["aoesniper", "splashcaster", "reaper", "reaperrange", "stalker", "blastcaster", "bombarder", "spreadshooter"]);
 const groupBlockBranches = new Set(["centurion", "crusher", "pusher"]);
 const compositionBranches = new Set(["funnel", "tactician", "summoner", "traper", "primguard", "watchman",
   "supportiveranger", "loopshooter", "hunter", "skywalker", "dollkeeper", "chain"]);
 const reviewedCharacters = new Set([
-  "branch", "estell", "ghost", "wildmn", "frncat", "swllow", "jaksel", "frostl", "bison", "leto",
+  "morphs", "branch", "estell", "ghost", "wildmn", "frncat", "swllow", "jaksel", "frostl", "bison", "leto",
   "meteo", "whitew", "skgoat", "bluep", "bubble", "snakek", "astesi", "glassb", "sidero", "cuttle",
   "yak", "skadi", "buildr", "f12yin", "surtr", "blkkgt", "mlynar", "amgoat", "gnosis",
   "thorns", "logos", "pallas", "ccast", "cguard", "cpione", "cdfend", "ethan", "ulpia", "siege2",
@@ -47,7 +49,7 @@ export function basicProfile(op) {
 }
 
 export function canModelModule(module, level) {
-  return !module || priorityModules.has(module.id) || expandedModules.has(module.id) || additionalModules.has(module.id) || specialistModules.has(module.id) || (level === 1 && modeledModuleFamilies.has(module.id));
+  return !module || module.id === MORPHIS_MODULE || priorityModules.has(module.id) || expandedModules.has(module.id) || additionalModules.has(module.id) || specialistModules.has(module.id) || (level === 1 && modeledModuleFamilies.has(module.id));
 }
 
 export function skillProfile(skill) {
@@ -61,7 +63,7 @@ export function skillProfile(skill) {
   const strike = { ...buffs, kind: "strike", scale: p.atk_scale ?? 1, duration: 0 };
   const passive = { ...buffs, kind: "passive", duration: Math.max(0, skill.duration) };
   const unchanged = { kind: "instant", noDamage: true, duration: 0 };
-  const focused = prioritySkill(skill, buffs, strike) ?? expandedSkill(skill, buffs, strike) ?? additionalSkill(skill, buffs, strike) ?? specialistSkill(skill, buffs, strike);
+  const focused = prioritySkill(skill, buffs, strike) ?? expandedSkill(skill, buffs, strike) ?? additionalSkill(skill, buffs, strike) ?? specialistSkill(skill, buffs, strike) ?? morphisSkill(skill, buffs);
   if (focused) return focused;
   if (/^skcom_(?:atk_up|quickattack|magic_rage|def_up)\[\d\]$/.test(skillId)) return buffs;
   if (/^skcom_(?:charge_cost|heal_self)\[\d\]$/.test(skillId)) return unchanged;

@@ -225,7 +225,7 @@ export function dataPage(db, ui, archive) {
     (row.level ? ' <span class="sub">Lv.' + row.level + "</span>" : "") +
     (row.quality ? ' <span class="sub">' + qualityNames[row.quality] + "</span>" : "") + "</button>").join("");
   const title = cardTitle("赛季资料与覆盖率", "data",
-    '<span class="badge">序列Ⅰ · ' + html(db.meta.id) + "</span>");
+    '<span class="badge">序列Ⅰ · ' + html(db.meta.id) + (db.meta.patch ? " · 调整 " + html(db.meta.patch) : "") + "</span>");
   const full = coverage.counts;
   const official = db.operators.filter(row => !row.candidate);
   const counted = official.filter(row => row.verified).length;

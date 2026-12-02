@@ -3,6 +3,7 @@ import { addBattleLayers, procPackets, safeExternalSources, startSupportedBondBu
 import { combatFrame, combatRuntime, packetResults, packetsForAttack, attackPacketsForTarget } from "./operators.mjs";
 import { priorityDuration, priorityImpacts, wisdelCenters, wisdelShadow } from "./priority.mjs";
 import { summonOutput, timingSlots, trapImpact } from "./season-output.mjs";
+import { kaltonStaticOutput } from "./morphis.mjs";
 import { requiredSkillSp, shieldImpacts, spentSkillSp, vortexImpacts } from "./specialist-output.mjs";
 import { levitationDuration, targetHealthRatio } from "./extended-output.mjs";
 
@@ -385,6 +386,16 @@ function burstSummary(ctx, frame, duration) {
     result.totalDps += reflected;
     result.composition.push({ type: "physical", amount: reflected, label: counter.label });
   }
+  const token = kaltonStaticOutput(frame, active);
+  if (token) {
+    result.dps += token.row.amount;
+    result.totalDps += token.row.amount;
+    result.composition.push(token.row);
+    if (Number.isFinite(active)) {
+      extraDamage += token.damage - token.row.amount * active;
+      totalExtraDamage += token.damage - token.row.amount * active;
+    }
+  }
   return { ...result, damage: Number.isFinite(active) ? result.dps * active + extraDamage : null,
     totalDamage: Number.isFinite(active) ? result.totalDps * active + totalExtraDamage : null,
     duration: active, impacts: attacks };
@@ -460,6 +471,12 @@ export function staticComparison(ctx, withCurve = true) {
   }
   const normalFrame = combatFrame(ctx, normalRuntime, time, false);
   const normal = attackSummary(normalFrame);
+  const kaltons = kaltonStaticOutput(normalFrame);
+  if (kaltons) {
+    normal.dps += kaltons.row.amount;
+    normal.totalDps += kaltons.row.amount;
+    normal.composition.push(kaltons.row);
+  }
   const modeled = !["none", "unavailable"].includes(ctx.skill.kind) &&
     !["healing", "complex"].includes(ctx.profile.mode);
   const first = modeled ? skillRecovery(ctx.source, normalFrame, true).time : null;

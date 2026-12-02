@@ -344,7 +344,7 @@ test("battle trait caps trigger on their own event only", () => {
   addBattleLayers(p, rt, EVENT.DAMAGE);
   assert.equal(rt.bondDelta.sargonShip, undefined);
   for (let i = 0; i < 5; i++) addBattleLayers(p, rt, EVENT.SKILL_START);
-  assert.equal(rt.bondDelta.sargonShip, 2);
+  assert.equal(rt.bondDelta.sargonShip, 3);
 });
 
 test("arbitrary theoretical layers remain distinct and invalid input is safe", () => {
@@ -379,9 +379,10 @@ test("independent source deals damage without inheriting operator attack and pen
 test("configuration export and data import preserve sources and reject wrong season", () => {
   const row = structuredClone(catalog.operators.find(op => op.id === gray.operator));
   row.id = "local-test";
-  const installed = applyLocalData(catalog, { schema: 1, season: "V3_1", operators: [row] });
+  const installed = applyLocalData(catalog, { schema: 1, season: catalog.meta.id, operators: [row] });
   assert.equal(installed.operators.at(-1).userImported, true);
   assert.throws(() => applyLocalData(catalog, { schema: 1, season: "V2", operators: [row] }));
+  assert.throws(() => applyLocalData(catalog, { schema: 1, season: catalog.meta.previousConfigId, operators: [row] }));
   assert.equal(defaultState().config.trust, 0);
   assert.ok(encodeCsv([["=IF(1,2,3)", 'a"b']]).includes("'=IF"));
 });

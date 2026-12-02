@@ -11,13 +11,15 @@ import re
 
 ROOT = Path(__file__).resolve().parents[1]
 CACHE = ROOT / ".cache" / "prts"
-DATE = "2026-11-28"
+DATE = "2026-12-02"
 BASE = "https://prts.wiki/w/"
 EXCEL = "https://torappu.prts.wiki/gamedata/latest/excel/"
 ENEMY_URL = "https://torappu.prts.wiki/gamedata/latest/levels/enemydata/enemy_database.json"
 RECORD = BASE + "卫戍协议·规程/PRTS盟约记录"
 SEASON = "act3autochess"
-VERSION = "V3_1"
+VERSION = "V3_1_1"
+PATCH_VERSION = "1.0.1"
+UPDATE_RECORD = BASE + "卫戍协议·规程/更新记录"
 STATS = dict(atk="atk", maxHp="hp", **{"def": "def"}, magicResistance="res",
              baseAttackTime="interval", attackSpeed="aspd", spRecoveryPerSec="sp", blockCnt="block")
 CLASSES = dict(PIONEER="先锋", WARRIOR="近卫", SNIPER="狙击", SUPPORT="辅助",
@@ -249,13 +251,17 @@ def diy_candidates(season, common, chars, custom_slots, operators, context):
 def read_enemies(season, common):
     database = {entry["Key"]: entry["Value"] for entry in load("enemy_database", required=False).get("enemies", [])}
     selection = {}
+    special_enemies = season["specialEnemyInfoDict"]
+    disabled = {key for key, info in special_enemies.items() if info["randomWeight"] <= 0}
     for category, keys in season["enemyInfoDict"].items():
         for key in keys:
-            selection.setdefault(key, {"group": category, "boss": False})
-    for key in season["specialEnemyInfoDict"]:
-        selection.setdefault(key, {"group": "TRAINING", "boss": False})
+            if key not in disabled:
+                selection.setdefault(key, {"group": category, "boss": False})
+    for key, info in special_enemies.items():
+        if info["randomWeight"] > 0:
+            selection.setdefault(key, {"group": info["type"], "boss": False})
     for key in season["enemyRewardTypeDict"]:
-        if key.startswith("enemy_"):
+        if key.startswith("enemy_") and key not in disabled:
             selection.setdefault(key, {"group": "BOUNTY", "boss": False})
     for key, row in season["bossInfoDict"].items():
         boss = common["bossInfoDict"].get(key, {})
@@ -271,7 +277,8 @@ def read_enemies(season, common):
     records = []
     fields = dict(STATS, epDamageResistance="elementRes", epResistance="injuryRes",
                   frozenImmune="frozenImmune", stunImmune="stunImmune",
-                  massLevel="weight", levitateImmune="levitateImmune")
+                  massLevel="weight", levitateImmune="levitateImmune", sleepImmune="sleepImmune",
+                  fearImmune="fearImmune")
     for key, fields_meta in selection.items():
         table = database.get(key, [])
         base = {}
@@ -387,6 +394,10 @@ def make_catalog():
                    "unavailableModes": row["inactiveModeIdList"] or [],
                    "source": RECORD + "#S.W.E.E.P.策略报告"}
                   for key, row in season["bandDataListDict"].items()]
+    strategy_effects = {value for strategy in strategies for effect in strategy["effects"]
+                        for key, value in effect["params"].items()
+                        if key.startswith("bondeffect_") and isinstance(value, str)
+                        and value in season["effectBuffInfoDataDict"]}
     candidates = diy_candidates(season, common, chars, custom, operators, context)
     tokens = {}
     special_tokens = {key for key, row in chars.items() if row["name"] in ("“一个小节”", "“一个乐部”", "“不眠雪山”")}
@@ -397,6 +408,11 @@ def make_catalog():
                            "phases": [{"level": p["maxLevel"], "panel": interpolate(p["attributesKeyFrames"], 1)}
                                       for p in row["phases"]],
                            "source": BASE + quote(row["name"])}
+            if key == "token_10073_morphs_ghost":
+                tokens[key]["panels"] = [
+                    [{"level": f["level"], **interpolate([f], f["level"])} for f in phase["attributesKeyFrames"]]
+                    for phase in row["phases"]
+                ]
             if key in ("token_10026_bgsnow_subbow", "token_10040_siege2_vlion"):
                 tokens[key]["output"] = {
                     "panels": [[{"level": f["level"], **interpolate([f], f["level"]),
@@ -443,8 +459,8 @@ def make_catalog():
     revision = re.search(rb'"wgRevisionId":(\d+)', record_path.read_bytes()) if record_path.exists() else None
     return {
         "schema": 1, "meta": {"wikiRevision": int(revision[1]) if revision else None, "name": "卫戍协议·规程", "sequence": "序列Ⅰ", "id": VERSION, "season": SEASON,
-                              "date": DATE, "missing": missing,
-                              "sources": [BASE + "卫戍协议·规程", RECORD, BASE + "游戏数据基础",
+                              "date": DATE, "patch": PATCH_VERSION, "previousConfigId": "V3_1", "missing": missing,
+                              "sources": [BASE + "卫戍协议·规程", RECORD, UPDATE_RECORD, BASE + "游戏数据基础",
                                           BASE + "卫戍协议/帮助v2", "https://static.prts.wiki/app/spdatabase/index.html",
                                           EXCEL + "activity_table.json", EXCEL + "character_table.json",
                                           EXCEL + "skill_table.json", EXCEL + "char_patch_table.json",
@@ -456,8 +472,7 @@ def make_catalog():
                              atk=r["atkPer"]/100, hp=r["hpPer"]/100, defense=r["defPer"]/100)
                         for r in reversed(common["cultivateEffectList"])],
         "skillTriggers": common["skillTriggerDataList"],
-        "strategyBondEffects": {key: buffs(season, key) for key in
-                               ("bondeffect_sargon", "bondeffect_kazimierz", "bondeffect_siracusa", "bondeffect_kjerag")},
+        "strategyBondEffects": {key: buffs(season, key) for key in sorted(strategy_effects)},
     }
 
 

@@ -51,9 +51,9 @@ test("Iberian arts health loss uses resistance and bypasses post-calculation pre
 });
 
 test("current season matrix has stable IDs, valid DIY candidates and numeric panels", () => {
-  assert.equal(db.meta.id, "V3_1");
+  assert.equal(db.meta.id, "V3_1_1");
   assert.equal(db.meta.season, "act3autochess");
-  assert.equal(db.operators.length, 210);
+  assert.equal(db.operators.length, 211);
   assert.equal(db.bonds.length, 26);
   assert.equal(db.customSlots.length, 12);
   const normal = new Set(db.operators.filter(row => row.category !== "backup").map(row => row.charId));

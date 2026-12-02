@@ -4,6 +4,7 @@ import { covenantCoverage } from "../src/engine/season.mjs";
 import { basicProfile, skillProfile } from "../src/engine/profiles.mjs";
 import { calculate } from "../src/engine/timeline.mjs";
 import { expandedOperators } from "../src/engine/season-output.mjs";
+import { MORPHIS_CODE } from "../src/engine/morphis.mjs";
 import { specialistOperators } from "../src/engine/specialist-output.mjs";
 import { additionalOperators } from "../src/engine/extended-output.mjs";
 
@@ -79,7 +80,7 @@ const outputPresetRows = codes => db.operators.filter(op => op.id === op.charId 
   }));
 const expandedRows = outputPresetRows(expandedOperators);
 const additionalRows = outputPresetRows(additionalOperators);
-const specialistRows = priorityDb.operators.filter(op => specialistOperators.has(op.charId.split("_").at(-1)) &&
+const specialistRows = priorityDb.operators.filter(op => (specialistOperators.has(op.charId.split("_").at(-1)) || op.charId.endsWith("_" + MORPHIS_CODE)) &&
   (op.candidate || op.id === op.charId)).map(op => ({
   id: op.id, name: op.name, tier: op.tier, candidate: !!op.candidate, source: op.source,
   states: Object.fromEntries(phases.map(state => {
@@ -180,17 +181,17 @@ const markdown = [
   table(["干员", "阶", "预设技能", "初始", "精锐"], expandedRows.map(op => [op.name, op.tier,
     op.states.initial.presetName, durationNote(op.states.initial), durationNote(op.states.elite)])),
   "",
-  "## 第三批十五名干员",
+  "## 第三批干员（当前名单）",
   "",
-  "新增 15 名具名干员的预设。灵知的零度爆发是瞬发技能，技能 DPS 使用实测动作帧。次要技能和场景假设见 [第三批输出适配](第三批输出适配.md)。",
+  "当前共有 " + additionalRows.length + " 名具名干员。矩在 1.0.1 轮替。灵知的零度爆发可用实测动作帧计算技能 DPS。详见 [第三批输出适配](第三批输出适配.md)。",
   "",
   table(["干员", "阶", "预设技能", "初始", "精锐"], additionalRows.map(op => [op.name, op.tier,
     op.states.initial.presetName, durationNote(op.states.initial), durationNote(op.states.elite)])),
   "",
-  "## 第四批六名干员",
+  "## 第四批干员与莫菲丝",
   "",
   "覆盖 18 个独立技能及 " + specialistStates.length + " 个阶位与养成组合。以下为未填实测帧时，静态技能 DPS 和全周期 DPS 均有数值的组合数。",
-  "瞬发技能可录入实测帧。克莱门莎三技能的全周期需在时间轴中观测到第二次开技。详见 [第四批干员适配](第四批干员适配.md)。",
+  "瞬发技能可录入实测帧。克莱门莎三技能的全周期需在时间轴中观测到第二次开技。详见 [第四批干员适配](第四批干员适配.md) 和 [1.0.1 更新与莫菲丝](1.0.1更新与莫菲丝.md)。",
   "",
   table(["干员", "阶", "身份", "初始", "精锐"], specialistRows.map(op => [
     op.name, op.tier, op.candidate ? "自选候选" : "固定干员", priorityCheck(op.states.initial.skills), priorityCheck(op.states.elite.skills),

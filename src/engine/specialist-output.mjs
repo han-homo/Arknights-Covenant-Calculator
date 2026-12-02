@@ -7,7 +7,9 @@ export const specialistModules = new Set([
 ]);
 
 export function candidateSkill(op, state) {
-  if (!op.candidate || op.userImported || !specialistOperators.has(op.charId.split("_").at(-1))) return null;
+  if (!op.candidate || op.userImported) return null;
+  const code = op.charId.split("_").at(-1);
+  if (!specialistOperators.has(code) && code !== "morphs") return null;
   return state.skills.find(skill => skill.index === 2) ?? null;
 }
 

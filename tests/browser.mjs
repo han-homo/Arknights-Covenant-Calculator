@@ -204,7 +204,8 @@ try {
   console.log("PASS standalone environment per comparison row, bars, equipment fusion and uplift table");
 
   await route("data");
-  assert.ok((await readText("#output")).includes("210 / 210"));
+  assert.ok((await readText("#output")).includes("211 / 211"));
+  assert.ok((await readText("#output")).includes("V3_1_1"));
   await field("dataView.group", "bonds");
   await field("dataView.query", "奥术");
   await poll(async () => (await readText("#output")).includes("共 1 条"), "data library search");
@@ -228,14 +229,16 @@ try {
   await click('[data-action="export-config"]');
   const configFile = await poll(async () => (await readdir(downloads)).find(name => name.endsWith("配置.json")), "configuration download");
   const cfg = JSON.parse(await readFile(join(downloads, configFile), "utf8"));
+  assert.equal(cfg.season, "V3_1_1");
   assert.equal(cfg.state.config.operator, "char_140_whitew");
   assert.equal(cfg.state.config.normalFrames, 34);
-  const preset = { ...cfg, state: { ...cfg.state, tab: "single", config: { ...cfg.state.config,
+  const preset = { ...cfg, season: "V3_1", state: { ...cfg.state, tab: "single", config: { ...cfg.state.config,
     operator: "char_367_swllow", state: "initial", skill: "default", normalFrames: 0 } } };
   const edited = join(profile, "import.json");
   await writeFile(edited, JSON.stringify(preset), "utf8");
   await setFile("#config-file", edited);
   await poll(async () => (await readText(".hero-name")) === "灰喉", "configuration import");
+  assert.ok((await readText("#toast")).includes("旧配置已迁移"));
   await click(".export-button");
   await click('[data-action="export-csv"]');
   const csvFile = await poll(async () => (await readdir(downloads)).find(name => name.endsWith(".csv")), "CSV download");
@@ -396,6 +399,32 @@ try {
   await field("env.assumptions.seconds", 60);
   await field("env.assumptions.clemVortexAt", -1);
   console.log("PASS six additional operators, recommended candidate skills, cast frame input and corrosion ammo timeline");
+
+  for (const tier of ["diy5", "diy6"]) {
+    await field("config.operator", tier + ".char_4152_morphs");
+    await poll(async () => (await readText(".hero-name")) === "莫菲丝", "Morphis in " + tier);
+    assert.match(await readText('[data-path="config.skill"] option[value="default"]'), /推荐计算.*美梦无尽时/);
+    assert.ok(Number((await readKpi(3)).replace(/,/g, "")) > 0);
+  }
+  await click('[data-set="config.state"][data-value="elite"]');
+  await field("config.module", "uniequip_002_morphs");
+  await field("env.assumptions.kaltonWaltz", 15);
+  await field("config.skill", "skchr_morphs_1");
+  assert.equal(await readKpi(2), "—");
+  await field("config.skillFrames", 30);
+  await poll(async () => Number((await readKpi(2)).replace(/,/g, "")) > 0, "Morphis measured S1");
+  await field("config.skillFrames", 0);
+  await field("config.skill", "skchr_morphs_2");
+  await field("env.enemy.hp", 9000);
+  await field("env.assumptions.kaltonStarting", 1);
+  await click('[data-set="env.analysisMode"][data-value="timeline"]');
+  await route("details");
+  assert.ok((await readText("#output")).includes("闹钟静悄悄 · 惊醒"));
+  await capture("morphis-nightmare.png");
+  await route("single");
+  await click('[data-set="env.analysisMode"][data-value="static"]');
+  await click('[data-set="config.state"][data-value="initial"]');
+  console.log("PASS Morphis both DIY tiers, module, measured S1 and nightmare timeline");
 
   const skillPresetExamples = [
     ["char_4009_irene", "艾丽妮"], ["char_4026_vulpis", "忍冬"], ["char_4098_vvana", "薇薇安娜"],

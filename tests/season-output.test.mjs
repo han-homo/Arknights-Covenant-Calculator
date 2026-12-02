@@ -35,7 +35,7 @@ function close(actual, expected) {
   assert.ok(Number.isFinite(actual) && Math.abs(actual - expected) < 1e-7, actual + " expected " + expected);
 }
 
-test("15 V3_1 named slots have both seasonal panels, preset skill ranks, and frame-aligned output", () => {
+test("15 current Sequence I named slots have both seasonal panels, preset skill ranks, and frame-aligned output", () => {
   for (const [code, tier, slot, baseInitial, baseElite, eliteFrames] of fixtures) {
     const op = operators[code];
     assert.equal(op.tier, tier, code);

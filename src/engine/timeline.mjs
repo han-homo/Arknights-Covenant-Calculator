@@ -4,6 +4,7 @@ import { prepareCombat, combatRuntime, combatFrame, packetResults, packetsForAtt
 import { channelScale, priorityImpacts, wisdelCenters, wisdelShadow } from "./priority.mjs";
 import { staticComparison, estimateDuration } from "./static.mjs";
 import { summonOutput, timingSlots, trapImpact } from "./season-output.mjs";
+import { kaltonProfile } from "./morphis.mjs";
 import { requiredSkillSp, shieldImpacts, spentSkillSp, vortexImpacts } from "./specialist-output.mjs";
 import { levitationDuration, targetHealthRatio } from "./extended-output.mjs";
 
@@ -71,6 +72,8 @@ function simulate(ctx, collectLog) {
   let ammunition = 0;
   let executing = false;
   const shadow = wisdelShadow(ctx);
+  const kalton = kaltonProfile(ctx);
+  const dolls = new Set();
   const rage = ctx.profile.code === "oxi" ? ctx.talents[0]?.params : null;
   let lastNormal = -Infinity;
   let shieldBroken = false;
@@ -94,7 +97,7 @@ function simulate(ctx, collectLog) {
     return combatFrame(ctx, { ...rt, resHits: target.resHits, resDebuff: target.resDebuff,
       logosMarked: target.logosUntil > now, birdFrailUntil: target.birdFrailUntil,
       writerDebuff: target.writerDebuff, defStackCount: target.demetrUntil > now ? target.demetrStack : 0,
-      droneStacks: target.droneStacks ?? 0, firstHitAt: target.firstHitAt, chongMarkUntil: target.chongMarkUntil }, now, active, liveEnemy);
+      droneStacks: target.droneStacks ?? 0, firstHitAt: target.firstHitAt, chongMarkUntil: target.chongMarkUntil, kaltonWaltz: target.kaltonWaltz }, now, active, liveEnemy);
   };
   const hasEnemy = () => entered && targets.some(target => target.alive);
   const spLimit = item => (model.canOvercharge && a.chargedSkill ? 1 : skill?.charges || 1) * item.adjustedCost;
@@ -184,6 +187,7 @@ function simulate(ctx, collectLog) {
         addBattleLayers(ctx, rt, EVENT.DEFEAT, { personal });
         mark(EVENT.DEFEAT, "目标 " + (index + 1));
         createLethaniaUnit();
+        if (deployed && !offBoard) spawnKalton(index);
         if (a.repeatEnemy) schedule(now + 1, () => {
           const generation = target.generation + 1;
           Object.assign(target, newTarget(ctx.enemy), { generation });
@@ -261,6 +265,88 @@ function simulate(ctx, collectLog) {
     });
     executing = false;
   }
+  function kaltonLimit() {
+    return kalton.cap + (isActive ? model.tokenLimit ?? 0 : 0);
+  }
+
+  function engagedKaltons() {
+    return [...dolls].slice(0, a.kaltonContact);
+  }
+
+  function spawnKalton(preferred = 0) {
+    if (!kalton || offBoard) return;
+    if (dolls.size >= kaltonLimit()) {
+      const normal = [...dolls].find(unit => !unit.stacked);
+      if (normal) normal.stacked = true;
+      return;
+    }
+    const unit = { hp: kalton.hp, stacked: false };
+    dolls.add(unit);
+    mark(EVENT.DEPLOY, kalton.name);
+    const attack = () => {
+      if (!dolls.has(unit) || offBoard) return;
+      if (entered && engagedKaltons().includes(unit)) {
+        const canHit = target => target.alive && !targetAt(ctx.enemy, target, now).airborne;
+        const index = targets[preferred] && canHit(targets[preferred]) ? preferred : targets.findIndex(canHit);
+        if (index >= 0) deal(index, { type: "arts", fixed: kalton.atk, label: kalton.name, source: kalton.name,
+          noSource: true, derived: true, kaltonHit: true }, "summon");
+      }
+      schedule(now + kalton.interval, attack);
+    };
+    schedule(now + Math.max(kalton.interval, a.firstAttack), attack);
+  }
+
+  function damageKalton(unit, amount, byMorphis = false) {
+    if (!dolls.has(unit) || !(amount > 0)) return;
+    unit.hp -= amount;
+    if (unit.hp > EPSILON) return;
+    if (unit.stacked) {
+      unit.hp = kalton.hp;
+      unit.stacked = false;
+      mark("resource", "卡尔顿 · 堆叠复活");
+    } else {
+      dolls.delete(unit);
+      mark(EVENT.DEFEAT, kalton.name);
+    }
+    if (model.stars) rt.morphStars = Math.min(model.stars.cap, (rt.morphStars ?? 0) + 1);
+    const available = targets.flatMap((target, index) => target.alive ? [index] : []);
+    const index = available[Math.floor(random() * available.length)];
+    const waltz = ctx.talents[1];
+    if (waltz && index != null) {
+      const p = waltz.params;
+      addDot(targets[index], { key: "kaltonWaltz", cap: 1, every: p.interval, duration: p.damage_duration, packet: {
+        type: "arts", atk: frame(index).attrs.atk, scale: p.damage_scale, label: waltz.name,
+        derived: true, noCrit: true, kaltonHit: true,
+      } }, now);
+    }
+    const talent = ctx.talents[0].params;
+    if (random() < (byMorphis ? talent.spawn_prob_morphs : talent.spawn_prob)) spawnKalton(index);
+    if (isActive && model.extraSpawn && random() < model.extraSpawn) spawnKalton(index);
+  }
+
+  function updateNightmare(index, target, packet, origin, amount) {
+    if (!kalton || !isActive || !model.nightmare || !target.alive || packet.nightmareWake) return;
+    const nightmare = model.nightmare;
+    if (target.nightmare?.until > now + EPSILON && target.nightmare.cast === rt.casts) {
+      target.nightmare.damage += amount;
+      if (ctx.enemy.hp > 0 && target.nightmare.damage >= 0.4 * ctx.enemy.hp) {
+        target.nightmare = null;
+        mark("status", "噩梦 · 惊醒");
+        const atk = frame(index).attrs.atk;
+        const burst = { type: "arts", atk, scale: nightmare.wakeScale, label: skill.name + " · 惊醒",
+          derived: true, nonAttack: true, nightmareWake: true };
+        if (a.morphCluster) targets.forEach((_, victim) => deal(victim, burst));
+        else deal(index, burst);
+      }
+      return;
+    }
+    if ((origin === "operator" || packet.kaltonHit) && !ctx.enemy.sleepImmune && random() < nightmare.prob) {
+      target.nightmare = { until: now + nightmare.duration, cast: rt.casts, damage: 0 };
+      mark("status", "噩梦");
+      spawnKalton(index);
+    }
+  }
+
   function deal(index, packet, origin = "operator") {
     const target = targets[index];
     if (!entered || !target?.alive) return;
@@ -269,6 +355,10 @@ function simulate(ctx, collectLog) {
     const [result] = packetResults(item, packet, random);
     if (!result) return;
     recordHit(result, index, packet, origin);
+    if (kalton && result.type !== "injury" && result.amount > 0 && target.alive) {
+      if (packet.kaltonHit) target.kaltonWaltz = (target.kaltonWaltz ?? 0) + 1;
+      updateNightmare(index, target, packet, origin, result.amount);
+    }
     if (result.type !== "injury") {
       checkExecution(index, item);
       if (result.amount > 0 && origin === "operator" && !packet.derived) {
@@ -359,6 +449,7 @@ function simulate(ctx, collectLog) {
       (!suggestions || noLimitHp || target.remaining > ctx.enemy.hp * ctx.skill.minEnemyHp) ? [i] : []).slice(0, packetInfo.count);
     if (options.targetIndex != null) targetIds = packetInfo.count > 0 && targets[options.targetIndex]?.alive ? [options.targetIndex] : [];
     const centers = item.ctx.profile.code === "wisdel" ? wisdelCenters(item, targetIds.length, random) : [];
+    const selfSplash = isNormalAttack && item.model.splash ? engagedKaltons() : [];
     const shared = new Map();
     const primaryBefore = stats.primary;
     const totalBefore = stats.total;
@@ -415,17 +506,35 @@ function simulate(ctx, collectLog) {
         else hit();
       }
     }
+    for (const doll of selfSplash) {
+      const count = Math.min(targetIds.length, packetInfo.directCount);
+      for (let i = 0; i < count && dolls.has(doll); i++) {
+        damageKalton(doll, item.attrs.atk * item.model.splash * (1 - kalton.res / 100), true);
+      }
+    }
     if (isNormalAttack) {
       for (const [i, extra] of procPackets(item, EVENT.ATTACK, null, random,
         p => (cooldowns[p.label] ?? 0) <= now).entries()) {
         if (extra.cd) cooldowns[extra.label] = now + extra.cd;
         const indices = extra.aoe ? targets.map((_, index) => index) : targetIds.slice(0, 1);
+        const apply = index => {
+          deal(index, extra);
+          if (extra.status && targets[index].alive) applyStatus(targets[index], extra.status);
+        };
         if (i > 0 && extra.delayEvery) {
           const generations = indices.map(index => targets[index].generation);
           schedule(now + i * extra.delayEvery, () => indices.forEach((index, order) => {
-            if (targets[index].generation === generations[order]) deal(index, extra);
+            if (targets[index].generation === generations[order]) apply(index);
           }));
-        } else for (const index of indices) deal(index, extra);
+        } else for (const index of indices) apply(index);
+      }
+      if (item.fx.tailor && a.tailorTypes > 0) for (const index of targetIds) {
+        const target = targets[index];
+        if (!target.alive || (target.tailorAfter ?? 0) > now + EPSILON || random() >= item.fx.tailor.prob) continue;
+        target.tailorAfter = now + 0.2;
+        target.tailorStatuses ??= {};
+        const type = Math.floor(random() * a.tailorTypes);
+        target.tailorStatuses[type] = now + item.fx.tailor.duration;
       }
       if (targetIds.length) {
         rt.attacks++;
@@ -613,6 +722,7 @@ function simulate(ctx, collectLog) {
     activeEnd = kind === "permanent" || duration < 0 ? Infinity : frameTime(now + duration);
     rt.activeUntil = activeEnd;
     if (item.model.opening) doAttack(item, item.model.opening, false, false);
+    for (let i = 0; i < (item.model.spawnTokens ?? 0); i++) spawnKalton(i % targets.length);
     for (const step of vortexImpacts(item)) schedule(now + step.at, () => {
       if (!isActive) return;
       doAttack(frame(), step, false, false);
@@ -669,11 +779,14 @@ function simulate(ctx, collectLog) {
       nextAttack = Infinity;
       for (const step of model.sequence) schedule(now + step.at, () => doAttack(frame(), step, false, false));
     } else if (kind === "instant") {
+      const starTargets = model.stars ? [...dolls] : [];
+      if (model.stars) rt.morphStars = 0;
       if (!item.model.noDamage) {
         const impact = model.trap ? trapImpact(ctx, rt.energy) :
           { nonAttack: !model.writerCycle && !model.notes && !model.chongLift, firstVolley: !!(model.impactWindow && rt.casts === 1) };
         doAttack(item, impact, false, false);
         if (model.trap) rt.energy = 0;
+        for (const doll of starTargets) damageKalton(doll, item.attrs.atk * item.specs.scale * (1 - kalton.res / 100), true);
       }
       if (model.debuffDef) rt.defDebuff = { amount: model.debuffDef, end: now + model.debuffTime };
       endSkill();
@@ -776,7 +889,7 @@ function simulate(ctx, collectLog) {
     summons.add(placement);
     if (elite) rt.orchestras = (rt.orchestras ?? 0) + 1;
     mark(EVENT.DEPLOY, unit.name);
-    const lifespan = unit.params["Bleeding.interval"] / unit.params["Bleeding.hp_ratio"];
+    const lifespan = Math.ceil(1 / unit.params["Bleeding.hp_ratio"] - EPSILON) * unit.params["Bleeding.interval"];
     const expires = now + lifespan;
     schedule(expires, () => { summons.delete(placement); if (elite) rt.orchestras--; });
     const strike = () => {
@@ -793,6 +906,59 @@ function simulate(ctx, collectLog) {
     const first = now + interval + a.firstAttack;
     if (first < expires) schedule(first, strike);
   }
+  function startKjerag() {
+    const bond = ctx.bonds.view.kjeragShip;
+    if (!bond?.active || bond.phaseCount < 6) return;
+    const levels = () => bond.permanent + bond.temporary + (rt.bondDelta.kjeragShip ?? 0);
+    if (ctx.env.strategy === "band_kjerag2") {
+      const unit = ctx.db.tokens.enemy_9024_acsgnt;
+      const panel = unit?.phases[0]?.panel;
+      if (!a.covenantSummons || !panel) return;
+      mark(EVENT.DEPLOY, unit.name);
+      const interval = attackTiming(panel.interval, panel.aspd ?? 100).seconds;
+      const t = unit.params;
+      const strike = () => {
+        if (hasEnemy()) {
+          const fixed = panel.atk * (1 + t["BondBuff.base_atk"] + t["BondBuff.attack_per_stack"] *
+            Math.floor(levels() / t["BondBuff.stackStep"]));
+          const packet = { type: "physical", fixed, label: unit.name, source: unit.name, noSource: true, derived: true };
+          targets.forEach((target, index) => {
+            if (target.alive && !targetAt(ctx.enemy, target, now).airborne) deal(index, packet, "summon");
+          });
+        }
+        schedule(now + interval, strike);
+      };
+      schedule(now + Math.max(a.firstAttack, interval), strike);
+      return;
+    }
+    const p = bond.effects[0].params;
+    const interval = p["bond_eff_kjerag[storm].interval"];
+    if (!(interval > 0)) return;
+    for (let t = now + interval; t <= limit; t += interval) schedule(t, () => {
+      if (!hasEnemy()) return;
+      const duration = p["bond_eff_kjerag[storm].base_time"] + p["bond_eff_kjerag[storm].time_per_stack"] * levels();
+      mark("status", "谢拉格 · 寒风");
+      targets.forEach(target => { if (target.alive) applyStatus(target, { kind: "cold", duration, prob: 1 }); });
+    });
+  }
+
+  function startTailor() {
+    if (ctx.env.strategy !== "band_siracusa" || !frame().fx.tailor) return;
+    const burst = () => {
+      const effect = frame().fx.tailor;
+      if (hasEnemy() && effect) for (const target of targets) {
+        const ailments = ["cold", "frozen", "stun", "fear", "bind", "slow", "palsy"];
+        const confirmed = ailments.filter(kind => ctx.enemy.status === kind || target.statuses[kind] > now + EPSILON).length;
+        const estimated = Object.values(target.tailorStatuses ?? {}).filter(until => until > now + EPSILON).length;
+        if (!target.alive || confirmed + estimated < effect.minimum) continue;
+        const packet = { type: "true", fixed: effect.damage, label: "量体裁衣 · 异常爆发", derived: true, noSource: true };
+        targets.forEach((_, index) => deal(index, packet, "environment"));
+      }
+      schedule(now + 1, burst);
+    };
+    schedule(now + 1, burst);
+  }
+
   function beginSand() {
     const sag = ctx.bonds.view.sargonShip;
     if (!sag?.active || sag.phaseCount < 6 || !a.sandContact || !ctx.bondIds.has("sargonShip")) return;
@@ -828,6 +994,11 @@ function simulate(ctx, collectLog) {
   function prepareDeploy() {
     deployed = true;
     rt.offAt = now;
+    if (kalton) {
+      rt.morphStars = a.morphStars;
+      for (const target of targets) target.kaltonWaltz = a.kaltonWaltz;
+      for (let i = 0; i < Math.min(kalton.cap, a.kaltonStarting); i++) spawnKalton(i % targets.length);
+    }
     rt.energy = Math.min(stockLimit + eliteStock, a.initialEnergy);
     rt.hunterRounds = frame().fx.hunter?.limit ?? 0;
     addBattleLayers(ctx, rt, EVENT.DEPLOY);
@@ -853,6 +1024,7 @@ function simulate(ctx, collectLog) {
     }
     if (sp >= costToActivate(item) - EPSILON) readySince = now;
     mark(EVENT.DEPLOY, ctx.op.name);
+    startTailor();
     if (rage?.arcane_step) {
       const max = Math.round(rage.arcane_max / rage.arcane_step);
       const grow = () => {
@@ -877,6 +1049,7 @@ function simulate(ctx, collectLog) {
   const eligible = () => deployed && validSkill && !offBoard && !isActive && !pendingActivation && now >= lockUntil - EPSILON &&
     model.kind !== "passive" && (hasEnemy() || always) && (!model.needsIncoming || lastIncoming > -Infinity);
 
+  startKjerag();
   schedule(a.deployAt, prepareDeploy);
   schedule(a.enterAt, () => {
     entered = true;
@@ -960,6 +1133,10 @@ function simulate(ctx, collectLog) {
         rt.lastDamageAt = now;
         if (isActive && model.markedDamage) targets.find(target => target.alive).damageMark = rt.casts;
         mark(EVENT.TAKE_HIT);
+        if (isActive && model.transfer && a.morphIncomingDamage > 0 && dolls.size) {
+          const receiver = [...dolls].reduce((lowest, unit) => unit.hp < lowest.hp ? unit : lowest);
+          damageKalton(receiver, a.morphIncomingDamage * model.transfer);
+        }
         if (skill?.recovery === "INCREASE_WHEN_TAKEN_DAMAGE") gainSp(increment);
         const current = frame();
         const counters = [current.model.reflectArts ?

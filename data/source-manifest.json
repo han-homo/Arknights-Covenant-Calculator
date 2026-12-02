@@ -1,34 +1,34 @@
 {
   "activity_table.json": {
-    "bytes": 8682157,
-    "sha256": "01c55be2b78300f6806c88eae7d87f4920339167cc338b6a740bd6707af47061"
+    "bytes": 10352937,
+    "sha256": "16b7fbda9083b08d90bb7c65705f8c05fbab30b5caa48b38afa287ee6e5ea915"
   },
   "battle_equip_table.json": {
-    "bytes": 2723494,
-    "sha256": "1484bb4d0ca2665c39456437592b3cd85e086c1979dd4f7d0f712b64e2536517"
+    "bytes": 2747280,
+    "sha256": "9d7d1d6f413dd03bc823f346524e2fe7dab2bbc602c49c8083accca61c55ccce"
   },
   "char_patch_table.json": {
-    "bytes": 23450,
-    "sha256": "f2f0d1689dc30f71bc32c8335dbe647613b1d22599f4bb4e72718a44041f7ad5"
+    "bytes": 23802,
+    "sha256": "31fd7324a2ab36044231a0ec69a95f162e574f456400401853d053a811648440"
   },
   "character_table.json": {
-    "bytes": 8238264,
-    "sha256": "0349615d87b40bc6c2e995b18ace08f15fd3446e8279af45f64001570bf54537"
+    "bytes": 8428373,
+    "sha256": "a27f7eb855aa19b30924dcc324ca28976a4020bd1ab7cb86fb0b616628488027"
   },
   "enemy_database.json": {
-    "bytes": 6890009,
-    "sha256": "d499651643c8cec5444dad5908a2fc3c7fc7718d22d8ab321d087f0fea1f9df5"
+    "bytes": 7081441,
+    "sha256": "1182ee06e80b7b7c88b6b4226b9846bb5c8049e82d8485ca3206124c7d55f9e9"
   },
   "record.html": {
-    "bytes": 2510907,
-    "sha256": "711b93440fe478c81f23754a74295deb663460991aa8f8c9c3c4da680304635d"
+    "bytes": 67184,
+    "sha256": "9d7c8e6bca1da515eaa7496732dc4a0e3c184343bb27266ed789ec6d38c213d0"
   },
   "skill_table.json": {
-    "bytes": 7344148,
-    "sha256": "10a439879c0028eecbdfd7406eb59343510640686d9bd0cf251a230b17cfac98"
+    "bytes": 7405145,
+    "sha256": "20098e303c2a8fa5a80ca56b295ce29ddf5bebf0e0c32de5f1dd5122cba89110"
   },
   "uniequip_table.json": {
-    "bytes": 2646936,
-    "sha256": "2863d089ade2b0a7b37017b8bc98a2af67f291dcb36069e36b6b15f7ce5b4cdb"
+    "bytes": 2668161,
+    "sha256": "668635b328c34e7fb7c13762fe6e322a4018c8ac86ee88c93eb1a965e9f0da29"
   }
 }

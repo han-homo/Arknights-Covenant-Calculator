@@ -2,12 +2,12 @@ import { bound, integerInput, modifier, EVENT } from "./rules.mjs";
 
 export const SEASON_RECORD = "https://prts.wiki/w/卫戍协议·规程/PRTS盟约记录";
 export const covenantCoverage = Object.freeze({
-  yanShip: ["部分", "攻加与随机损伤；时间轴使用固定种子并假设五种损伤等概率"],
+  yanShip: ["部分", "六人时按攻击力计随机损伤；时间轴按新版全场恢复速度结算，损伤种类采用等概率"],
   sargonShip: ["部分", "本干员开技的攻速叠层与指定流沙接触；队友开技用初始预设次数表示"],
   victoriaShip: ["输出规则", "携带装备的伤害倍率与 6 人攻击力；抽取装备由玩家指定"],
-  kjeragShip: ["部分", "普通与寒冷／冻结倍率；雪山巨人的自动形态和路径待校验"],
+  kjeragShip: ["部分", "寒风与寒冷／冻结增伤；耶拉替换为独立的雪山巨人接敌估算"],
   egirShip: ["部分", "生命上限与手动输入的吞噬攻击值；站位和复活待校验"],
-  siracusaShip: ["部分", "部署期攻速和策略替换的独立伤害；6 人异常组合待校验"],
+  siracusaShip: ["部分", "部署期攻速、隐匿期概率真伤；裁度改为两种异常触发范围真伤"],
   kazimierzShip: ["部分", "部署叠攻、开技／部署真伤与策略替换；倒地召援待校验"],
   ursusShip: ["部分", "攻、血、个人击倒的临时层与阻挡法伤；受伤转移未计算"],
   iberiaShip: ["部分", "持续法术流失、叠层和相邻弹射；多单位触发与走位仍为估算"],
@@ -137,8 +137,8 @@ export function seasonModifiers(ctx, fx) {
   const yan = use("yanShip");
   if (yan.applies) {
     mod("atk", "rate", yan.params.atk_base + yan.params.atk_per_stack * yan.levels, "炎");
-    if (yan.high) fx.procs.push({ event: EVENT.DAMAGE, label: "炎 · 随机元素损伤",
-      type: "injury", injuryKind: "random", damageRatio: yan.params.ex_atk_scale_base, derived: true });
+    if (yan.high) fx.procs.push({ event: EVENT.ATTACK, label: "炎 · 随机元素损伤",
+      type: "injury", injuryKind: "random", scale: yan.params.ex_atk_scale_base, derived: true });
   }
   const sargon = use("sargonShip");
   if (sargon.applies && rt.sargonUntil > ctx.time) {
@@ -174,13 +174,21 @@ export function seasonModifiers(ctx, fx) {
   const siracusa = use("siracusaShip");
   if (siracusa.applies) {
     const p = siracusa.params;
-    if (time < p.base_duration + p.duration_per_stack * siracusa.levels) {
+    const stealthEnds = p.base_duration + p.duration_per_stack * siracusa.levels;
+    if (time < stealthEnds) {
       mod("aspd", "add", p.base_attack_speed + p.attack_speed_per_stack * siracusa.levels, "叙拉古 · 部署增益");
     }
     if (siracusa.high && env.strategy === "band_siracusa") {
-      const special = ctx.db.strategyBondEffects.bondeffect_siracusa[0]?.params;
-      if (time < special.end_duration) fx.procs.push({ event: EVENT.ATTACK, label: "量体裁衣", type: "true",
-        fixed: special.base_damage + special.damage_per_stack * siracusa.levels, prob: special.prob, derived: true });
+      const special = ctx.db.strategyBondEffects.bondeffect_siracusa_2?.[0]?.params;
+      if (special) fx.tailor = {
+        prob: special.prob, minimum: special.abnormal_buff_count_limit,
+        duration: Math.min(special.ab_buff_duration_max, special.ab_buff_duration_base + special.ab_buff_duration_per_stack * siracusa.levels),
+        damage: special.damage_value_base + special.damage_value_per_stack * siracusa.levels,
+      };
+    } else if (siracusa.high && time < stealthEnds + p.end_duration) {
+      fx.procs.push({ event: EVENT.ATTACK, label: "叙拉古 · 隐匿真伤", type: "true",
+        fixed: p.base_damage + p.damage_per_stack * siracusa.levels, prob: p.prob, derived: true,
+        status: { kind: "fear", duration: p.fear, prob: 1 } });
     }
   }
   const kaz = use("kazimierzShip");

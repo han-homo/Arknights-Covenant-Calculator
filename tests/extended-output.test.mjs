@@ -34,9 +34,10 @@ test("default Agile covers non-members only while the covenant is active", () =>
   near(distant(40).normal.aspd - disabled.normal.aspd, 50);
 });
 
-test("15 additional seasonal presets yield their primary and cycle output in both states", () => {
-  assert.equal(additionalOperators.size, 15);
-  for (const code of additionalOperators) {
+test("14 returning seasonal presets yield their primary and cycle output in both states", () => {
+  const active = [...additionalOperators].filter(code => named.some(row => row.id.endsWith("_" + code)));
+  assert.equal(active.length, 14);
+  for (const code of active) {
     for (const state of ["initial", "elite"]) {
       const result = solve(code, { state });
       assert.equal(result.ctx.source.index, result.ctx.state.defaultSkill, `${code}/${state}`);
@@ -89,13 +90,7 @@ test("Vulpisfoglia's attack gaps grow as her skill speed decays", () => {
   assert.ok(attacks.at(-1).frame - attacks.at(-2).frame > attacks[1].frame - attacks[0].frame);
 });
 
-test("Ju's weight damage and Irene's physical penetration settle per packet", () => {
-  const heavy = solve("ju", {}, { enemy: { weight: 3 } });
-  const light = solve("ju", {}, { enemy: { weight: 2 } });
-  near(heavy.skill.hit - light.skill.hit, 978 * 1.75 * 0.15);
-  const falling = solve("ju", {}, { enemy: { weight: 3 }, assumptions: { targetHpRatio: 0.49 }, analysisMode: "timeline" });
-  near(falling.skill.damage - heavy.skill.damage, 978 * 1.75 * 1.15 - 500);
-  assert.equal(falling.timeline.log.filter(row => row.event === EVENT.DAMAGE && row.note.includes("低血追击")).length, 1);
+test("Irene's physical penetration settles per packet and respects levitation immunity", () => {
   const irene = solve("irene", {}, { enemy: { weight: 3 } });
   assert.equal(irene.skill.duration, 3);
   assert.equal(irene.skill.frame.model.sequence.length, 11);
