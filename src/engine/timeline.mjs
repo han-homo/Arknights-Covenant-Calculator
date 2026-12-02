@@ -5,12 +5,13 @@ import { channelScale, priorityImpacts, wisdelCenters, wisdelShadow } from "./pr
 import { staticComparison, estimateDuration } from "./static.mjs";
 import { summonOutput, timingSlots, trapImpact } from "./season-output.mjs";
 import { kaltonProfile } from "./morphis.mjs";
+import { buildSplashVolley, morphisNearby, wisdelBlastTargets } from "./splash.mjs";
 import { requiredSkillSp, shieldImpacts, spentSkillSp, vortexImpacts } from "./specialist-output.mjs";
 import { levitationDuration, targetHealthRatio } from "./extended-output.mjs";
 
 function newTarget(enemy) {
   return { alive: true, remaining: enemy.hp, dots: [], statuses: {}, triggered: new Set(), defReduction: 0,
-    resHits: 0, injury: {}, elementUntil: 0, elementKind: null, generation: 0 };
+    resHits: 0, injury: {}, elementUntil: 0, elementKind: null, generation: 0, wisdelMarked: false };
 }
 
 function simulate(ctx, collectLog) {
@@ -96,6 +97,7 @@ function simulate(ctx, collectLog) {
     if (ctx.profile.code === "mlynar") liveEnemy.nearbyTargets = targets.filter(enemy => enemy.alive).length;
     return combatFrame(ctx, { ...rt, resHits: target.resHits, resDebuff: target.resDebuff,
       logosMarked: target.logosUntil > now, birdFrailUntil: target.birdFrailUntil,
+      targetIndex: index, targetBornAt: target.bornAt,
       writerDebuff: target.writerDebuff, defStackCount: target.demetrUntil > now ? target.demetrStack : 0,
       droneStacks: target.droneStacks ?? 0, firstHitAt: target.firstHitAt, chongMarkUntil: target.chongMarkUntil, kaltonWaltz: target.kaltonWaltz }, now, active, liveEnemy);
   };
@@ -190,7 +192,7 @@ function simulate(ctx, collectLog) {
         if (deployed && !offBoard) spawnKalton(index);
         if (a.repeatEnemy) schedule(now + 1, () => {
           const generation = target.generation + 1;
-          Object.assign(target, newTarget(ctx.enemy), { generation });
+          Object.assign(target, newTarget(ctx.enemy), { generation, bornAt: now });
           reloadAttack();
         });
       }
@@ -280,7 +282,7 @@ function simulate(ctx, collectLog) {
       if (normal) normal.stacked = true;
       return;
     }
-    const unit = { hp: kalton.hp, stacked: false };
+    const unit = { hp: kalton.hp, stacked: false, anchor: preferred };
     dolls.add(unit);
     mark(EVENT.DEPLOY, kalton.name);
     const attack = () => {
@@ -309,9 +311,10 @@ function simulate(ctx, collectLog) {
       mark(EVENT.DEFEAT, kalton.name);
     }
     if (model.stars) rt.morphStars = Math.min(model.stars.cap, (rt.morphStars ?? 0) + 1);
-    const available = targets.flatMap((target, index) => target.alive ? [index] : []);
-    const index = available[Math.floor(random() * available.length)];
     const waltz = ctx.talents[1];
+    const available = targets.flatMap((target, index) => target.alive &&
+      morphisNearby(ctx.splashGeometry, unit.anchor, index, waltz?.params.range_radius) ? [index] : []);
+    const index = available[Math.floor(random() * available.length)];
     if (waltz && index != null) {
       const p = waltz.params;
       addDot(targets[index], { key: "kaltonWaltz", cap: 1, every: p.interval, duration: p.damage_duration, packet: {
@@ -448,8 +451,12 @@ function simulate(ctx, collectLog) {
     let targetIds = targets.flatMap((target, i) => target.alive &&
       (!suggestions || noLimitHp || target.remaining > ctx.enemy.hp * ctx.skill.minEnemyHp) ? [i] : []).slice(0, packetInfo.count);
     if (options.targetIndex != null) targetIds = packetInfo.count > 0 && targets[options.targetIndex]?.alive ? [options.targetIndex] : [];
-    const centers = item.ctx.profile.code === "wisdel" ? wisdelCenters(item, targetIds.length, random) : [];
-    const selfSplash = isNormalAttack && item.model.splash ? engagedKaltons() : [];
+    const volley = buildSplashVolley(item, packetInfo, targetIds, { random, options });
+    const legacyCenters = !volley && item.model.extraShocks ? wisdelCenters(item, targetIds.length) : [];
+    const splashActions = [];
+    const selfSplash = isNormalAttack && volley?.kind === "morphis" ? [...dolls] : [];
+    const firstSplash = volley && isActive && sampledFirstCast !== null && firstActiveHit === null;
+    if (firstSplash) firstActiveHit = firstTotalHit = 0;
     const shared = new Map();
     const primaryBefore = stats.primary;
     const totalBefore = stats.total;
@@ -461,8 +468,12 @@ function simulate(ctx, collectLog) {
       }
     }
     for (const [order, index] of targetIds.entries()) {
-      const packets = attackPacketsForTarget(item, packetInfo, options, order, centers, targetIds.length);
-      if (packetInfo.extraHit > 0 && random() < packetInfo.extraHit) packets.push(packetInfo.packet);
+      const packets = volley?.receivers.get(index) ??
+        attackPacketsForTarget(item, packetInfo, options, order, legacyCenters, targetIds.length);
+      if (packets.length && packetInfo.extraHit > 0 && random() < packetInfo.extraHit) {
+        const last = packets.at(-1);
+        packets.push(volley ? { ...packetInfo.packet, splashStep: last.splashStep, splashDelay: last.splashDelay } : packetInfo.packet);
+      }
       const generation = targets[index].generation;
       if (order === 0 && item.model.resDebuffRate) targets[index].resDebuff = {
         rate: item.model.resDebuffRate, end: now + item.model.debuffTime,
@@ -476,6 +487,9 @@ function simulate(ctx, collectLog) {
           if (targets[index].generation !== generation || !targets[index].alive) return;
           mark(EVENT.HIT, "目标 " + (index + 1));
           const target = targets[index];
+          const actionPrimary = stats.primary;
+          const actionTotal = stats.total;
+          if (packet.wisdelMark) target.wisdelMarked = true;
           if (i === 0 && options.hitStatus && !options.groundOnly) applyStatus(target, options.hitStatus);
           if (i === 0 && item.model.coldPulse) {
             const status = { kind: "cold", duration: item.model.coldPulse, prob: 1 };
@@ -494,6 +508,17 @@ function simulate(ctx, collectLog) {
             for (const extra of procPackets(frame(index), EVENT.HIT, null, random, proc => proc.beforeHit)) deal(index, extra);
           }
           deal(index, { ...packet, refundOnKill: item.model.refundOnKill, firstVolley: options.firstVolley }, options.origin);
+          if (packet.wisdelShock && random() < volley.chance && target.wisdelMarked && target.alive) {
+            for (const victim of wisdelBlastTargets(item, index, targets.map((_, id) => id))) {
+              deal(victim, volley.blast);
+              if (targets[victim].alive && volley.blast.stun > 0)
+                applyStatus(targets[victim], { kind: "stun", duration: volley.blast.stun, prob: 1 });
+            }
+          }
+          if (firstSplash) {
+            firstActiveHit += stats.primary - actionPrimary;
+            firstTotalHit += stats.total - actionTotal;
+          }
           if (i === 0 && options.groundOnly && options.hitStatus && target.alive) applyStatus(target, options.hitStatus);
           if (!packet.nonAttack && veenPoison && target.alive) poisonVeen(target, 1);
           if (!packet.nonAttack && item.model.birdFrail) target.birdFrailUntil = now + item.model.fragileTime;
@@ -502,14 +527,22 @@ function simulate(ctx, collectLog) {
           if (countSp && i === 0 && item.fx.spPerAttack) gainSp(item.fx.spPerAttack);
         };
         const gap = item.model.hitEvery ?? a.hitGap;
-        if (i && gap) schedule(now + i * gap, hit);
+        if (volley) splashActions.push({ step: packet.splashStep, delay: packet.splashDelay ?? 0, main: !!packet.splashMain, hit });
+        else if (i && gap) schedule(now + i * gap, hit);
         else hit();
       }
     }
-    for (const doll of selfSplash) {
-      const count = Math.min(targetIds.length, packetInfo.directCount);
-      for (let i = 0; i < count && dolls.has(doll); i++) {
-        damageKalton(doll, item.attrs.atk * item.model.splash * (1 - kalton.res / 100), true);
+    const splashGap = volley?.kind === "wisdel" ? a.hitGap : 0;
+    splashActions.sort((a, b) => a.step - b.step || Number(b.main) - Number(a.main));
+    const splashStarted = now;
+    for (const { delay, hit } of splashActions) {
+      if (delay && splashGap) schedule(splashStarted + delay * splashGap, hit);
+      else hit();
+    }
+    for (const center of selfSplash.length ? volley.centers : []) {
+      for (const doll of selfSplash) {
+        if (dolls.has(doll) && morphisNearby(item.ctx.splashGeometry, center, doll.anchor))
+          damageKalton(doll, item.attrs.atk * item.model.splash * (1 - kalton.res / 100), true);
       }
     }
     if (isNormalAttack) {

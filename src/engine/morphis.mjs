@@ -1,4 +1,4 @@
-import { attackTiming, bound, damagePacket } from "./rules.mjs";
+import { attackTiming, bound, damagePacket, targetDamageEffects } from "./rules.mjs";
 
 export const MORPHIS_CODE = "morphs";
 export const MORPHIS_MODULE = "uniequip_002_morphs";
@@ -19,7 +19,7 @@ export function morphisSkill(skill, buffs) {
       return { ...buffs, scale: p["attack@atk_scale"], targets: p["attack@max_target"],
         tokenLimit: p["talent@skill_token_cnt_add"], spawnTokens: p.spawn_cnt_start, splash: p["attack@splash_atk_scale"],
         extraSpawn: p["talent@skill_spawn_prob"], transfer: p.damage_morphs_resistance,
-        assumed: "时间轴模拟卡尔顿的攻击、阵亡和反复生成。溅射范围及接敌数量由战斗参数指定" };
+        assumed: "每个主目标独立发出溅射。卡尔顿的阵亡和反复生成由时间轴估算" };
     default:
       return null;
   }
@@ -62,19 +62,9 @@ export function kaltonStaticOutput(frame, duration = Infinity) {
     kaltonStarting + (frame.model.spawnTokens ?? 0));
   if (!count) return null;
   const result = damagePacket({ type: "arts", fixed: unit.atk, label: unit.name, source: unit.name }, frame.enemy,
-    { resMods: frame.damageEffects.resMods, frail: frame.damageEffects.frail, typeFrail: frame.damageEffects.typeFrail });
+    targetDamageEffects(frame.damageEffects));
   const perSecond = count * result.amount / unit.interval;
   const first = Math.max(firstAttack, unit.interval);
   const volleyCount = Number.isFinite(duration) ? Math.max(0, Math.ceil((duration - first - 1e-8) / unit.interval)) : 0;
   return { row: { ...result, amount: perSecond }, damage: volleyCount * count * result.amount };
-}
-
-export function morphisSplash(frame, description, options, order, directTargets, hits) {
-  if (!frame.model.splash || options.nonAttack || !frame.assumption.morphCluster) return null;
-  const direct = order < directTargets;
-  const splashHits = directTargets - Number(direct);
-  const packet = description.packet;
-  const extras = Array.from({ length: splashHits }, () => ({ ...packet,
-    scale: frame.model.splash * frame.fx.atkMultiplier, label: "美梦无尽时 · 溅射", nonAttack: true }));
-  return direct ? [...Array(hits).fill(packet), ...extras] : extras;
 }

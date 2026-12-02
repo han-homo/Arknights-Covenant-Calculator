@@ -274,7 +274,7 @@ export function assumptionEditor(env, path) {
     ["clemLaunchDelay", "克莱门莎 S2 放逐舱飞行秒数", { min: 0, max: 1.5 }],
     ["clemVortexAt", "克莱门莎 S2 漩涡首次命中秒数（-1 关闭）", { min: -1, max: 16 }],
   ]) + '<div class="fields two">' +
-    checkbox("莫菲丝 敌人彼此处于溅射范围", ap + "morphCluster", a.morphCluster) +
+    checkbox("莫菲丝 S2 惊醒范围覆盖所有敌人", ap + "morphCluster", a.morphCluster) +
     checkbox("莫菲丝 攻击目标由卡尔顿阻挡", ap + "kaltonBlocked", a.kaltonBlocked) +
     checkbox("新约能天使 S2 成功偷取攻速", ap + "angel2Steal", a.angel2Steal) +
     checkbox("新约能天使 S3 首轮投递命中", ap + "angel2Delivery", a.angel2Delivery) +
@@ -291,6 +291,24 @@ export function assumptionEditor(env, path) {
     checkbox("目标在奥斯塔正前一排", ap + "frontRow", a.frontRow) +
     checkbox("灵知／薇薇安娜／重岳 S1 等到蓄满再开技", ap + "chargedSkill", a.chargedSkill) +
     checkbox("场上有海怪（艾丽妮）", ap + "seabornEnemy", a.seabornEnemy) + "</div>";
+  const splash = selectField("无坐标时的站位", ap + "splashLayout", a.splashLayout,
+    [["default", "沿用干员预设"], ["cluster", "完全聚团"], ["spread", "完全散开"]]) +
+    inputField("敌人坐标（格）", ap + "splashPositions", a.splashPositions,
+      { type: "text", maxlength: 450, placeholder: "0,0 / 0.8,0 / 1.6,0" }) +
+    fields([["splashEligible", "可直接选中的前 N 个敌人（0 全部）", { max: 24, step: 1 }],
+      ["splashCollision", "维什戴尔 榴弹受击半径（格）", { max: 5, step: 0.05 }]]) +
+    checkbox("维什戴尔 静态开打前已有残影", ap + "wisdelPriorMarks", a.wisdelPriorMarks) +
+    '<p class="sub">按索敌顺序逐个填写坐标，数量与敌人配置一致。坐标表覆盖聚团或散开预设。</p>';
+  const support = selectField("塞雷娅 · 钙质化", ap + "sariaLevel", a.sariaLevel,
+    [[0, "关闭"], ...Array.from({ length: 10 }, (_, i) =>
+      [i + 1, i < 7 ? "等级 " + (i + 1) : "专精 " + (i - 6)])]) +
+    fields([["sariaStart", "钙质化开启时间 (s)"], ["sariaTargets", "覆盖前 N 个敌人（0 全部）", { max: 24, step: 1 }]]) +
+    selectField("凛御银灰 · 胜利的远景", ap + "silverState", a.silverState,
+      [["", "关闭"], ["initial", "初始 · 20% 脆弱"], ["elite", "精锐 · 25% 脆弱"]]) +
+    fields([["silverStart", "胜利的远景开启时间 (s)"], ["silverFirstHit", "丹增首击延迟 (s)", { max: 48 }],
+      ["silverHitFrames", "丹增命中间隔（帧）", { min: 1, max: 3600, step: 1 }],
+      ["silverTargets", "命中前 N 个敌人（0 全部）", { max: 24, step: 1 }]]) +
+    '<p class="sub">静态值根据快照时刻判定覆盖。时间轴模拟一轮增幅。丹增仅施加脆弱，友方伤害和治疗不计入受益者输出。</p>';
   const mods = fields([["atkFlat", "攻击直接加算", { min: -1000000 }], ["atkRate", "攻击直接乘算比例", { min: -1 }],
     ["atkFinalAdd", "攻击最终加算", { min: -1000000 }], ["atkFactor", "攻击最终乘算倍率"],
     ["aspdAdd", "攻速加算", { min: -1000 }], ["speedScale", "攻速最终倍率"],
@@ -312,6 +330,8 @@ export function assumptionEditor(env, path) {
   return fields([["seconds", "战斗时间 (s)", { min: 1, max: 900 }], ["snapshot", "静态快照 (s)", { max: 900 }]]) +
     fold("时间轴时间与目标设置", combat, path + ".timelineSettings") +
     fold("队伍与站位参数", team, path + ".teamSettings") +
+    fold("多目标溅射站位", splash, path + ".splashSettings") +
+    fold("友方增幅技能", support, path + ".supportSkills") +
     fold("专属机制参数", special, path + ".operatorMechanics") +
     fold("自定义属性及穿透", mods, path + ".modifiers") +
     fold("独立伤害来源", '<p class="sub">填写召唤物或环境的基础伤害与频率，用于累计伤害。</p>' + sources +

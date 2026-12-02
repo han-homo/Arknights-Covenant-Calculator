@@ -1,11 +1,13 @@
-import { attribute, attackTiming, modifier, damagePacket, normalizeAssumptions, normalizeEnemy, integerInput, numberInput, FORMULAS, TERMS, EVENT, EPSILON, bound } from "./rules.mjs";
+import { attribute, attackTiming, modifier, damagePacket, normalizeAssumptions, normalizeEnemy, targetDamageEffects, integerInput, numberInput, FORMULAS, TERMS, EVENT, EPSILON, bound } from "./rules.mjs";
 import { associatedBonds, equippedOperator, resolveBonds, SEASON_RECORD, seasonModifiers } from "./season.mjs";
-import { MORPHIS_CODE, MORPHIS_MODULE, morphisEffects, morphisSplash } from "./morphis.mjs";
+import { MORPHIS_CODE, MORPHIS_MODULE, morphisEffects } from "./morphis.mjs";
 import { candidateSkill, chongCanLift, chongMarkProbability, specialistEffects, specialistModules, specialistOperators, specialistPackets } from "./specialist-output.mjs";
 import { basicProfile, skillProfile, canModelModule } from "./profiles.mjs";
 import { priorityEffects, priorityModules, priorityPackets } from "./priority.mjs";
 import { expandedModules, expandedOperators, outputEffects } from "./season-output.mjs";
 import { additionalEffects, additionalModules } from "./extended-output.mjs";
+import { splashGeometry, splashKind } from "./splash.mjs";
+import { alliedAmplifiers, amplifierRows, damageWithAmplifiers } from "./support.mjs";
 
 const rawModifierKeys = { ATK: "atk", DEF: "def", MAX_HP: "hp", MAGIC_RESISTANCE: "res",
   ATTACK_SPEED: "aspd", BASE_ATTACK_TIME: "interval", SP_RECOVERY_PER_SEC: "sp", BLOCK_CNT: "block" };
@@ -63,6 +65,8 @@ export function prepareCombat(db, config, env) {
   if (enemy.ordinaryHp === null && enemyRecord?.scope === "season-boss-base")
     enemy.ordinaryHp = enemyRecord.panel.hp ?? 0;
   const assumptions = normalizeAssumptions(env.assumptions);
+  const amplifiers = alliedAmplifiers(db, assumptions, op.charId);
+  const geometry = splashGeometry(assumptions, enemy.targets, profile.code);
   const talentRank = integerInput(config.potential, 0, 0, op.potentials.length);
   const talents = state.talents.map((candidates, slot) => {
     const talent = candidates.filter(item => (item.potential ?? 0) <= talentRank).at(-1);
@@ -134,8 +138,16 @@ export function prepareCombat(db, config, env) {
   if (measuredFrames.normal || measuredFrames.skill) messages.push("当前配置使用填写的实测攻击循环帧");
   if (profile.code === "archet" && source?.recovery === "INCREASE_WHEN_ATTACK")
     messages.push("静态充能合计攻击回复和兰登战术平均回复，时间轴按天赋实际间隔处理");
-  if (profile.code === "wisdel")
-    messages.push("投掷手按配置目标处于同一溅射范围估算，召唤物上限由战斗参数指定");
+  if (profile.code === "wisdel" || source?.id === "skchr_morphs_3") {
+    if (geometry.invalid) messages.push("站位格式或坐标数量与敌人数不符，已使用所选站位预设");
+    if (enemy.targets > 1) messages.push(geometry.positions ? "溅射使用所填固定坐标及索敌顺序" :
+      geometry.cluster ? "溅射采用完全聚团预设" : "溅射采用完全散开预设");
+    if (source?.id === "skchr_wisdel_2") messages.push("过载静态取四次独立等概率落点的期望；时间轴按随机种子逐发结算，余震间隔可配置");
+  }
+  if (amplifiers.saria || amplifiers.silver)
+    messages.push("增幅技能静态值按快照覆盖计算；时间轴按各自开技和命中时间估算");
+  if ((assumptions.sariaLevel && !amplifiers.saria) || (assumptions.silverState && !amplifiers.silver))
+    messages.push("当前干员或资料无法启用对应的友方增幅。选择其他受益干员并使用内置赛季资料");
   if (profile.code === "oxi") messages.push("持续接敌为基准；时间轴逐步结算怒火与灼燃，足迹地块另计");
   if (profile.code === "logos" && (enemy.targets > 1 || armor?.id === "uniequip_002_logos"))
     messages.push("语汇演化采用范围内等概率目标，凋亡联动在时间轴按损伤状态结算");
@@ -157,6 +169,7 @@ export function prepareCombat(db, config, env) {
   return {
     db, config, env, op, stateKey, state, source, skill, armor, modulePhase, moduleBase, equipment,
     talents, panel, rawMods, bondIds, bonds, enemy, assumptions, profile, measuredFrames, messages, ranked,
+    amplifiers, splashGeometry: geometry,
   };
 }
 
@@ -334,9 +347,11 @@ export function combatFrame(prepared, rt, time, skillActive = false, targetEnemy
     scale: (model.scale ?? 1) * fx.atkMultiplier, weak: fx.weak, enabled: isAttack };
   if (ctx.op.branchId === "lord" && !model.rangedFull && ctx.enemy.distance > 1) specs.scale *= 0.8;
   if (model.loneScale && targetLimit(specs.targets, result.block, ctx.enemy, a) === 1) specs.scale *= model.loneScale;
-  const damageEffects = { defMods: fx.defMods, resMods: fx.resMods, defPen: fx.pen.def, resPen: fx.pen.res,
+  const amps = amplifierRows(ctx, rt.targetIndex ?? 0);
+  fx.amplifiers = amps;
+  const damageEffects = damageWithAmplifiers({ defMods: fx.defMods, resMods: fx.resMods, defPen: fx.pen.def, resPen: fx.pen.res,
     defPenRate: fx.pen.defRate, resPenRate: fx.pen.resRate, damageScales: fx.damageMods.map(m => m.value),
-    frail: fx.frail, typeFrail: fx.typeFrail, typeScales: fx.typeScales };
+    frail: fx.frail, typeFrail: fx.typeFrail, typeScales: fx.typeScales }, amps);
   const cost = Math.max(0, ctx.source?.spCost ?? 0);
   const min = Math.min(cost, Math.max(1, ...fx.spCostTerms.map(term => term.minimum)));
   const adjustedCost = (fx.chargeRequired ?? 1) *
@@ -355,8 +370,7 @@ export function packetsForAttack(frame, options = {}) {
   const { specs, attrs, model, fx, op } = frame;
   const directCount = (options.groundOnly ?? model.groundOnly) && frame.enemy.airborne ? 0 :
     targetLimit(options.targets ?? specs.targets, attrs.block, frame.enemy, frame.assumption);
-  const count = model.splash && frame.assumption.morphCluster && !options.nonAttack && directCount > 0 ?
-    frame.enemy.targets : directCount;
+  const count = splashKind(frame, options) && directCount > 0 ? frame.enemy.targets : directCount;
   const packet = {
     type: options.type ?? specs.type, atk: options.atk ?? attrs.atk, scale: options.scale ?? specs.scale,
     weak: specs.weak && !options.precomputed && !options.noSource, noCrit: !!options.precomputed || !!options.noSource, burnWave: !!options.burnWave,
@@ -384,13 +398,12 @@ export function attackPacketsForTarget(frame, description, options, order, cente
     return [{ ...description.packet, scale: frame.model.sideScale * frame.fx.atkMultiplier }];
   const packet = order === 0 && frame.model.firstTargetScale && !options.nonAttack ?
     { ...description.packet, scale: frame.model.firstTargetScale * frame.fx.atkMultiplier } : description.packet;
-  return morphisSplash(frame, { ...description, packet }, options, order, Math.min(count, description.directCount), individualHits) ??
-    specialistPackets(frame, packet, options, individualHits) ?? priorityPackets(frame, packet, options, order, count, individualHits, centers);
+  return specialistPackets(frame, packet, options, individualHits) ??
+    priorityPackets(frame, packet, options, order, count, individualHits, centers);
 }
 
 export function packetResults(frame, packet, random) {
-  const effects = packet.noSource ? { defMods: frame.damageEffects.defMods, resMods: frame.damageEffects.resMods,
-    frail: frame.damageEffects.frail, typeFrail: frame.damageEffects.typeFrail } : frame.damageEffects;
+  const effects = packet.noSource ? targetDamageEffects(frame.damageEffects) : frame.damageEffects;
   const base = { ...packet };
   if (frame.fx.airbornePower && frame.enemy.airborne && !packet.derived && !packet.noSource)
     base.scale = (base.scale ?? 1) * frame.fx.airbornePower;

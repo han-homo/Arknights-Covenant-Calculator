@@ -7,7 +7,7 @@ ROOT = Path(__file__).resolve().parents[1]
 MODULES = [
     "engine/rules.mjs", "engine/season.mjs", "engine/priority.mjs", "engine/season-output.mjs",
     "engine/extended-output.mjs", "engine/specialist-output.mjs", "engine/morphis.mjs",
-    "engine/profiles.mjs", "engine/operators.mjs",
+    "engine/profiles.mjs", "engine/splash.mjs", "engine/support.mjs", "engine/operators.mjs",
     "engine/combat-effects.mjs", "engine/static.mjs", "engine/timeline.mjs",
     "ui/state.mjs", "ui/charts.mjs", "ui/forms.mjs", "ui/results.mjs", "ui/inspect.mjs", "ui/app.mjs",
 ]

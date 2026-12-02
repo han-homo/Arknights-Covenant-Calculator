@@ -94,6 +94,10 @@ function resistanceDamage(power, resistance) {
   return Math.max(power * attackDamageFloor, power * (1 - resistance / 100));
 }
 
+export function targetDamageEffects({ defMods, resMods, frail, typeFrail, artsTakenScale, supportFrail }) {
+  return { defMods, resMods, frail, typeFrail, artsTakenScale, supportFrail };
+}
+
 export function damagePacket(packet, enemy, effects = {}) {
   const basePower = Math.max(0, (packet.fixed ?? packet.atk) * (packet.scale ?? 1) + (packet.extraAtk ?? 0));
   const artsPower = Math.max(0, basePower + (packet.artsExtraAtk ?? 0));
@@ -119,7 +123,8 @@ export function damagePacket(packet, enemy, effects = {}) {
   if (type !== "injury" && !packet.loss) {
     for (const rate of effects.damageScales ?? []) scale *= rate;
     scale *= effects.typeScales?.[type] ?? 1;
-    const genericFrail = type === "element" ? 0 : Math.max(enemy.frail, effects.frail ?? 0);
+    if (type === "arts") scale *= effects.artsTakenScale ?? 1;
+    const genericFrail = type === "element" ? 0 : Math.max(enemy.frail, effects.frail ?? 0, effects.supportFrail ?? 0);
     scale *= (1 + genericFrail) * (1 + (effects.typeFrail?.[type] ?? 0));
     scale *= 1 - (type === "element" ? enemy.elementReduction : enemy.reduction);
     if (enemy.immune || enemy.immuneType === type) scale = 0;
@@ -196,6 +201,19 @@ export function normalizeAssumptions(data = {}) {
     kaltonWaltz: integerInput(data.kaltonWaltz, 0, 0, 18),
     morphStars: integerInput(data.morphStars, 0, 0, 5),
     morphCluster: !!data.morphCluster,
+    splashLayout: ["cluster", "spread"].includes(data.splashLayout) ? data.splashLayout : "default",
+    splashPositions: typeof data.splashPositions === "string" ? data.splashPositions.slice(0, 450) : "",
+    splashEligible: integerInput(data.splashEligible, 0, 0, 24),
+    splashCollision: numberInput(data.splashCollision, 0, 0, 5),
+    wisdelPriorMarks: !!data.wisdelPriorMarks,
+    sariaLevel: integerInput(data.sariaLevel, 0, 0, 10),
+    sariaStart: numberInput(data.sariaStart, 0, 0, 900),
+    sariaTargets: integerInput(data.sariaTargets, 0, 0, 24),
+    silverState: ["initial", "elite"].includes(data.silverState) ? data.silverState : "",
+    silverStart: numberInput(data.silverStart, 0, 0, 900),
+    silverFirstHit: numberInput(data.silverFirstHit, 0, 0, 48),
+    silverHitFrames: integerInput(data.silverHitFrames, 36, 1, 3600),
+    silverTargets: integerInput(data.silverTargets, 0, 0, 24),
     kaltonBlocked: !!data.kaltonBlocked,
     morphIncomingDamage: numberInput(data.morphIncomingDamage, 0, 0, 1e7),
     tailorTypes: integerInput(data.tailorTypes, 0, 0, 8),

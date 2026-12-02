@@ -426,6 +426,35 @@ try {
   await click('[data-set="config.state"][data-value="initial"]');
   console.log("PASS Morphis both DIY tiers, module, measured S1 and nightmare timeline");
 
+  await field("config.skill", "skchr_morphs_3");
+  await field("env.enemy.targets", 3);
+  await field("env.assumptions.kaltonContact", 0);
+  await field("env.assumptions.splashLayout", "spread");
+  const separated = Number((await readSkillHit()).replace(/,/g, ""));
+  await field("env.assumptions.splashPositions", "0,0 / 1,0 / 2,0");
+  await poll(async () => Number((await readSkillHit()).replace(/,/g, "")) > separated, "partial spatial overlap");
+  const overlapped = Number((await readSkillHit()).replace(/,/g, ""));
+  await field("env.assumptions.sariaLevel", "7");
+  await field("env.assumptions.silverState", "elite");
+  await poll(async () => Math.abs(Number((await readSkillHit()).replace(/,/g, "")) / overlapped - 1.75) < .002, "stacked arts and generic vulnerability");
+  await route("details");
+  assert.match(await readText("#output"), /钙质化.*法术伤害 ×1\.4/s);
+  assert.match(await readText("#output"), /胜利的远景.*脆弱 25%/s);
+  await route("single");
+  await field("config.operator", "diy5.char_1035_wisdel");
+  await field("config.skill", "skchr_wisdel_2");
+  await route("details");
+  assert.ok((await readText("#output")).includes("过载 · 四发期望"));
+  await capture("splash-support.png");
+  await route("single");
+  await field("env.assumptions.sariaLevel", "0");
+  await field("env.assumptions.silverState", "");
+  await field("env.assumptions.splashLayout", "default");
+  await field("env.assumptions.splashPositions", "");
+  await field("env.assumptions.kaltonContact", 1);
+  await field("env.enemy.targets", 1);
+  console.log("PASS splash positioning, Wisdel phases and target-based ally amplifiers");
+
   const skillPresetExamples = [
     ["char_4009_irene", "艾丽妮"], ["char_4026_vulpis", "忍冬"], ["char_4098_vvana", "薇薇安娜"],
     ["char_1014_nearl2", "耀骑士临光"], ["char_291_aglina", "安洁莉娜"], ["char_4088_hodrer", "赫德雷"],

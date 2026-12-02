@@ -395,6 +395,10 @@ function resistanceDamage(power, resistance) {
   return Math.max(power * attackDamageFloor, power * (1 - resistance / 100));
 }
 
+function targetDamageEffects({ defMods, resMods, frail, typeFrail, artsTakenScale, supportFrail }) {
+  return { defMods, resMods, frail, typeFrail, artsTakenScale, supportFrail };
+}
+
 function damagePacket(packet, enemy, effects = {}) {
   const basePower = Math.max(0, (packet.fixed ?? packet.atk) * (packet.scale ?? 1) + (packet.extraAtk ?? 0));
   const artsPower = Math.max(0, basePower + (packet.artsExtraAtk ?? 0));
@@ -420,7 +424,8 @@ function damagePacket(packet, enemy, effects = {}) {
   if (type !== "injury" && !packet.loss) {
     for (const rate of effects.damageScales ?? []) scale *= rate;
     scale *= effects.typeScales?.[type] ?? 1;
-    const genericFrail = type === "element" ? 0 : Math.max(enemy.frail, effects.frail ?? 0);
+    if (type === "arts") scale *= effects.artsTakenScale ?? 1;
+    const genericFrail = type === "element" ? 0 : Math.max(enemy.frail, effects.frail ?? 0, effects.supportFrail ?? 0);
     scale *= (1 + genericFrail) * (1 + (effects.typeFrail?.[type] ?? 0));
     scale *= 1 - (type === "element" ? enemy.elementReduction : enemy.reduction);
     if (enemy.immune || enemy.immuneType === type) scale = 0;
@@ -497,6 +502,19 @@ function normalizeAssumptions(data = {}) {
     kaltonWaltz: integerInput(data.kaltonWaltz, 0, 0, 18),
     morphStars: integerInput(data.morphStars, 0, 0, 5),
     morphCluster: !!data.morphCluster,
+    splashLayout: ["cluster", "spread"].includes(data.splashLayout) ? data.splashLayout : "default",
+    splashPositions: typeof data.splashPositions === "string" ? data.splashPositions.slice(0, 450) : "",
+    splashEligible: integerInput(data.splashEligible, 0, 0, 24),
+    splashCollision: numberInput(data.splashCollision, 0, 0, 5),
+    wisdelPriorMarks: !!data.wisdelPriorMarks,
+    sariaLevel: integerInput(data.sariaLevel, 0, 0, 10),
+    sariaStart: numberInput(data.sariaStart, 0, 0, 900),
+    sariaTargets: integerInput(data.sariaTargets, 0, 0, 24),
+    silverState: ["initial", "elite"].includes(data.silverState) ? data.silverState : "",
+    silverStart: numberInput(data.silverStart, 0, 0, 900),
+    silverFirstHit: numberInput(data.silverFirstHit, 0, 0, 48),
+    silverHitFrames: integerInput(data.silverHitFrames, 36, 1, 3600),
+    silverTargets: integerInput(data.silverTargets, 0, 0, 24),
     kaltonBlocked: !!data.kaltonBlocked,
     morphIncomingDamage: numberInput(data.morphIncomingDamage, 0, 0, 1e7),
     tailorTypes: integerInput(data.tailorTypes, 0, 0, 8),
@@ -1969,7 +1987,7 @@ function morphisSkill(skill, buffs) {
       return { ...buffs, scale: p["attack@atk_scale"], targets: p["attack@max_target"],
         tokenLimit: p["talent@skill_token_cnt_add"], spawnTokens: p.spawn_cnt_start, splash: p["attack@splash_atk_scale"],
         extraSpawn: p["talent@skill_spawn_prob"], transfer: p.damage_morphs_resistance,
-        assumed: "时间轴模拟卡尔顿的攻击、阵亡和反复生成。溅射范围及接敌数量由战斗参数指定" };
+        assumed: "每个主目标独立发出溅射。卡尔顿的阵亡和反复生成由时间轴估算" };
     default:
       return null;
   }
@@ -2012,21 +2030,11 @@ function kaltonStaticOutput(frame, duration = Infinity) {
     kaltonStarting + (frame.model.spawnTokens ?? 0));
   if (!count) return null;
   const result = damagePacket({ type: "arts", fixed: unit.atk, label: unit.name, source: unit.name }, frame.enemy,
-    { resMods: frame.damageEffects.resMods, frail: frame.damageEffects.frail, typeFrail: frame.damageEffects.typeFrail });
+    targetDamageEffects(frame.damageEffects));
   const perSecond = count * result.amount / unit.interval;
   const first = Math.max(firstAttack, unit.interval);
   const volleyCount = Number.isFinite(duration) ? Math.max(0, Math.ceil((duration - first - 1e-8) / unit.interval)) : 0;
   return { row: { ...result, amount: perSecond }, damage: volleyCount * count * result.amount };
-}
-
-function morphisSplash(frame, description, options, order, directTargets, hits) {
-  if (!frame.model.splash || options.nonAttack || !frame.assumption.morphCluster) return null;
-  const direct = order < directTargets;
-  const splashHits = directTargets - Number(direct);
-  const packet = description.packet;
-  const extras = Array.from({ length: splashHits }, () => ({ ...packet,
-    scale: frame.model.splash * frame.fx.atkMultiplier, label: "美梦无尽时 · 溅射", nonAttack: true }));
-  return direct ? [...Array(hits).fill(packet), ...extras] : extras;
 }
 
 
@@ -2216,7 +2224,194 @@ function skillProfile(skill) {
 }
 
 
+// engine/splash.mjs
+
+const THROWER_RADIUS = 0.9;
+const SHADOW_RADIUS = 1.1;
+const MORPHIS_RADIUS = 1.5;
+
+function parsePoints(value) {
+  if (!value.trim()) return null;
+  const pair = /^\s*(-?(?:\d+(?:\.\d*)?|\.\d+))\s*[,，]\s*(-?(?:\d+(?:\.\d*)?|\.\d+))\s*$/;
+  const points = value.split(/[/;；\n]/).map(part => part.match(pair)?.slice(1).map(Number));
+  return points.every(pt => pt?.every(n => Number.isFinite(n) && Math.abs(n) <= 100)) ? points : null;
+}
+
+function splashGeometry(a, count, code) {
+  const parsed = parsePoints(a.splashPositions);
+  const positions = parsed?.length === count ? parsed : null;
+  const cluster = a.splashLayout === "cluster" ||
+    a.splashLayout === "default" && (code === "wisdel" || a.morphCluster);
+  return { positions, cluster, invalid: !!a.splashPositions.trim() && !positions, collision: a.splashCollision };
+}
+
+function closeTo(geometry, center, target, radius, collision = 0) {
+  if (center === target) return true;
+  if (!geometry.positions) return geometry.cluster;
+  const a = geometry.positions[center];
+  const b = geometry.positions[target];
+  return Math.hypot(a[0] - b[0], a[1] - b[1]) <= radius + collision + EPSILON;
+}
+
+function morphisNearby(geometry, center, target, radius = MORPHIS_RADIUS) {
+  return closeTo(geometry, center, target, radius);
+}
+
+function wisdelBlastTargets(frame, center, targets) {
+  return targets.filter(index => closeTo(frame.ctx.splashGeometry, center, index, SHADOW_RADIUS));
+}
+
+function wisdelRadius(frame) {
+  return frame.model.script === "ammo" ? 2.5 : THROWER_RADIUS;
+}
+
+function splashKind(frame, options = {}) {
+  if (options.nonAttack) return null;
+  if (frame.ctx.profile.code === "wisdel") return frame.model.extraShocks ? null : "wisdel";
+  return frame.model.splash ? "morphis" : null;
+}
+
+function buildSplashVolley(frame, info, targets, { random, options } = {}) {
+  const kind = splashKind(frame, options);
+  if (!kind || !info.directCount || !targets.length) return null;
+  const eligible = targets.slice(0, frame.assumption.splashEligible || targets.length);
+  if (!eligible.length) return null;
+  const { model, ctx } = frame;
+  const overloaded = kind === "wisdel" && model.overload;
+  const directCount = kind === "wisdel" ? model.grenades ?? 1 : info.directCount;
+  const fixedCenters = eligible.slice(0, directCount);
+  const shots = overloaded ? 4 : fixedCenters.length;
+  const receivers = new Map(targets.map(index => [index, []]));
+  const centers = [];
+  const talent = ctx.talents[0]?.params ?? {};
+  const shocks = kind === "wisdel" ? 1 + (ctx.moduleBase["attack@enable_third_attack"] ?? 0) + (model.extraShocks ?? 0) : 0;
+  const shockScale = model.shockScale ?? ctx.moduleBase["attack@append_atk_scale"] ?? 0.5;
+  const chance = model.shadowProb ?? talent["attack@prob"] ?? 0;
+  const base = info.packet;
+  const mainFactor = talent["attack@main_atk_scale"] ?? 1;
+  const radius = kind === "wisdel" ? wisdelRadius(frame) : MORPHIS_RADIUS;
+  const collision = kind === "wisdel" ? ctx.splashGeometry.collision : 0;
+  const baseScale = overloaded ? model.overloadScale * frame.fx.atkMultiplier : base.scale;
+  const blast = chance > 0 && kind === "wisdel" ? {
+    ...base, type: "physical", scale: talent["attack@bomb_atk_scale"],
+    label: "好礼 · 残影爆炸", derived: true, nonAttack: true, noCrit: true,
+    stun: talent["attack@stun"],
+  } : null;
+  const hitsets = new Map(eligible.map(center => [center,
+    targets.filter(index => closeTo(ctx.splashGeometry, center, index, radius, collision))]));
+  const expectedBlasts = blast && !random ? new Map() : null;
+  for (let shot = 0; shot < shots; shot++) {
+    const possible = !overloaded ? [fixedCenters[shot]] :
+      random ? [eligible[Math.floor(random() * eligible.length)]] : eligible;
+    centers.push(...possible);
+    const weight = 1 / possible.length;
+    const firstStep = overloaded ? shot * (shocks + 1) : shot;
+    for (const center of possible) {
+      for (const target of hitsets.get(center)) {
+        const main = center === target;
+        if (kind === "morphis") {
+          receivers.get(target).push(main ? { ...base, splashStep: shot, splashMain: true } : {
+            ...base, scale: model.splash * frame.fx.atkMultiplier,
+            label: "美梦无尽时 · 溅射", nonAttack: true, splashStep: shot,
+          });
+          continue;
+        }
+        const scale = baseScale * (main ? mainFactor : 1);
+        receivers.get(target).push({ ...base, scale, weight, splashStep: firstStep, splashMain: main,
+          splashDelay: overloaded ? firstStep : 0, wisdelMark: main && !!blast });
+        for (let shock = 1; shock <= shocks; shock++) receivers.get(target).push({
+          ...base, scale: scale * shockScale, weight, label: "维什戴尔 · 余震", derived: true, noCrit: true,
+          splashStep: overloaded ? firstStep + shock : shock * shots + shot,
+          splashDelay: overloaded ? firstStep + shock : shock, wisdelShock: !!blast,
+        });
+        if (!expectedBlasts) continue;
+        const marked = main || frame.assumption.wisdelPriorMarks || fixedCenters.includes(target);
+        const markChance = marked ? 1 : overloaded && eligible.includes(target) ? 1 - (1 - weight) ** shot : 0;
+        if (markChance) expectedBlasts.set(target, (expectedBlasts.get(target) ?? 0) + weight * chance * shocks * markChance);
+      }
+    }
+  }
+  if (expectedBlasts) {
+    const explosionWeights = new Map();
+    for (const [center, count] of expectedBlasts) for (const target of wisdelBlastTargets(frame, center, targets))
+      explosionWeights.set(target, (explosionWeights.get(target) ?? 0) + count);
+    for (const [target, weight] of explosionWeights) receivers.get(target).push({ ...blast, weight });
+  }
+  if (overloaded && !random) {
+    for (const [index, packets] of receivers) {
+      const weighted = new Map();
+      for (const packet of packets) {
+        const key = [packet.label, packet.scale, packet.derived].join("/");
+        if (weighted.has(key)) weighted.get(key).weight += packet.weight;
+        else weighted.set(key, { ...packet });
+      }
+      receivers.set(index, [...weighted.values()]);
+    }
+  }
+  return { kind, receivers, centers, blast, chance };
+}
+
+
+// engine/support.mjs
+
+const SARIA_SOURCE = "https://prts.wiki/w/塞雷娅";
+const CALCIFICATION = [
+  [1.20, 10], [1.20, 12], [1.20, 14], [1.30, 16], [1.30, 18],
+  [1.30, 20], [1.40, 22], [1.45, 24], [1.50, 27], [1.55, 30],
+];
+
+function alliedAmplifiers(db, assumptions, charId) {
+  const a = assumptions;
+  const calcification = charId === "char_202_demkgt" ? null : CALCIFICATION[a.sariaLevel - 1];
+  const silver = db.operators.find(op => op.id === "char_1045_svash2");
+  const state = silver?.states?.[a.silverState];
+  const skill = charId === silver?.id ? null : state?.skills?.find(s => s.id === "skchr_svash2_3" &&
+    Number.isFinite(s.params?.damage_scale) && s.params?.["weak[limit]"] > 0 && s.duration > 0);
+  return {
+    saria: calcification ? { name: "塞雷娅 · 钙质化", url: SARIA_SOURCE, level: a.sariaLevel,
+      scale: calcification[0], start: frameTime(a.sariaStart), duration: calcification[1], targets: a.sariaTargets } : null,
+    silver: skill ? { name: "凛御银灰 · 胜利的远景", url: silver.source, level: skill.level,
+      frail: skill.params.damage_scale - 1, duration: skill.duration, linger: skill.params["weak[limit]"],
+      start: frameTime(a.silverStart), first: frameTime(a.silverFirstHit), frames: a.silverHitFrames,
+      targets: a.silverTargets } : null,
+  };
+}
+
+function amplifierRows(ctx, index = 0) {
+  const { saria, silver } = ctx.amplifiers;
+  const time = ctx.rt.theory ? frameTime(ctx.assumptions.snapshot) : ctx.time;
+  const present = ctx.rt.theory ? 0 : Math.max(frameTime(ctx.assumptions.enterAt), ctx.rt.targetBornAt ?? 0);
+  const rows = [];
+  const covered = effect => effect && time + EPSILON >= present && (!effect.targets || index < effect.targets);
+  if (covered(saria) && time + EPSILON >= saria.start && time < saria.start + saria.duration - EPSILON)
+    rows.push({ ...saria, type: "artsScale", value: saria.scale });
+  if (covered(silver)) {
+    const first = silver.start + silver.first;
+    const lastPossible = Math.min(time + EPSILON, silver.start + silver.duration - EPSILON);
+    const period = silver.frames / COMBAT_FPS;
+    if (lastPossible >= first) {
+      const lastHit = first + Math.floor((lastPossible - first) / period) * period;
+      if (lastHit + EPSILON >= present && time < lastHit + silver.linger - EPSILON)
+        rows.push({ ...silver, type: "frail", value: silver.frail });
+    }
+  }
+  return rows;
+}
+
+function damageWithAmplifiers(effects, amps) {
+  return { ...effects, artsTakenScale: amps.find(row => row.type === "artsScale")?.value ?? 1,
+    supportFrail: amps.find(row => row.type === "frail")?.value ?? 0 };
+}
+
+function targetAmplifiedFrame(frame, index) {
+  if (index === 0 || !(frame.ctx.amplifiers.saria || frame.ctx.amplifiers.silver)) return frame;
+  return { ...frame, damageEffects: damageWithAmplifiers(frame.damageEffects, amplifierRows(frame.ctx, index)) };
+}
+
+
 // engine/operators.mjs
+
+
 
 
 
@@ -2281,6 +2476,8 @@ function prepareCombat(db, config, env) {
   if (enemy.ordinaryHp === null && enemyRecord?.scope === "season-boss-base")
     enemy.ordinaryHp = enemyRecord.panel.hp ?? 0;
   const assumptions = normalizeAssumptions(env.assumptions);
+  const amplifiers = alliedAmplifiers(db, assumptions, op.charId);
+  const geometry = splashGeometry(assumptions, enemy.targets, profile.code);
   const talentRank = integerInput(config.potential, 0, 0, op.potentials.length);
   const talents = state.talents.map((candidates, slot) => {
     const talent = candidates.filter(item => (item.potential ?? 0) <= talentRank).at(-1);
@@ -2352,8 +2549,16 @@ function prepareCombat(db, config, env) {
   if (measuredFrames.normal || measuredFrames.skill) messages.push("当前配置使用填写的实测攻击循环帧");
   if (profile.code === "archet" && source?.recovery === "INCREASE_WHEN_ATTACK")
     messages.push("静态充能合计攻击回复和兰登战术平均回复，时间轴按天赋实际间隔处理");
-  if (profile.code === "wisdel")
-    messages.push("投掷手按配置目标处于同一溅射范围估算，召唤物上限由战斗参数指定");
+  if (profile.code === "wisdel" || source?.id === "skchr_morphs_3") {
+    if (geometry.invalid) messages.push("站位格式或坐标数量与敌人数不符，已使用所选站位预设");
+    if (enemy.targets > 1) messages.push(geometry.positions ? "溅射使用所填固定坐标及索敌顺序" :
+      geometry.cluster ? "溅射采用完全聚团预设" : "溅射采用完全散开预设");
+    if (source?.id === "skchr_wisdel_2") messages.push("过载静态取四次独立等概率落点的期望；时间轴按随机种子逐发结算，余震间隔可配置");
+  }
+  if (amplifiers.saria || amplifiers.silver)
+    messages.push("增幅技能静态值按快照覆盖计算；时间轴按各自开技和命中时间估算");
+  if ((assumptions.sariaLevel && !amplifiers.saria) || (assumptions.silverState && !amplifiers.silver))
+    messages.push("当前干员或资料无法启用对应的友方增幅。选择其他受益干员并使用内置赛季资料");
   if (profile.code === "oxi") messages.push("持续接敌为基准；时间轴逐步结算怒火与灼燃，足迹地块另计");
   if (profile.code === "logos" && (enemy.targets > 1 || armor?.id === "uniequip_002_logos"))
     messages.push("语汇演化采用范围内等概率目标，凋亡联动在时间轴按损伤状态结算");
@@ -2375,6 +2580,7 @@ function prepareCombat(db, config, env) {
   return {
     db, config, env, op, stateKey, state, source, skill, armor, modulePhase, moduleBase, equipment,
     talents, panel, rawMods, bondIds, bonds, enemy, assumptions, profile, measuredFrames, messages, ranked,
+    amplifiers, splashGeometry: geometry,
   };
 }
 
@@ -2552,9 +2758,11 @@ function combatFrame(prepared, rt, time, skillActive = false, targetEnemy = prep
     scale: (model.scale ?? 1) * fx.atkMultiplier, weak: fx.weak, enabled: isAttack };
   if (ctx.op.branchId === "lord" && !model.rangedFull && ctx.enemy.distance > 1) specs.scale *= 0.8;
   if (model.loneScale && targetLimit(specs.targets, result.block, ctx.enemy, a) === 1) specs.scale *= model.loneScale;
-  const damageEffects = { defMods: fx.defMods, resMods: fx.resMods, defPen: fx.pen.def, resPen: fx.pen.res,
+  const amps = amplifierRows(ctx, rt.targetIndex ?? 0);
+  fx.amplifiers = amps;
+  const damageEffects = damageWithAmplifiers({ defMods: fx.defMods, resMods: fx.resMods, defPen: fx.pen.def, resPen: fx.pen.res,
     defPenRate: fx.pen.defRate, resPenRate: fx.pen.resRate, damageScales: fx.damageMods.map(m => m.value),
-    frail: fx.frail, typeFrail: fx.typeFrail, typeScales: fx.typeScales };
+    frail: fx.frail, typeFrail: fx.typeFrail, typeScales: fx.typeScales }, amps);
   const cost = Math.max(0, ctx.source?.spCost ?? 0);
   const min = Math.min(cost, Math.max(1, ...fx.spCostTerms.map(term => term.minimum)));
   const adjustedCost = (fx.chargeRequired ?? 1) *
@@ -2573,8 +2781,7 @@ function packetsForAttack(frame, options = {}) {
   const { specs, attrs, model, fx, op } = frame;
   const directCount = (options.groundOnly ?? model.groundOnly) && frame.enemy.airborne ? 0 :
     targetLimit(options.targets ?? specs.targets, attrs.block, frame.enemy, frame.assumption);
-  const count = model.splash && frame.assumption.morphCluster && !options.nonAttack && directCount > 0 ?
-    frame.enemy.targets : directCount;
+  const count = splashKind(frame, options) && directCount > 0 ? frame.enemy.targets : directCount;
   const packet = {
     type: options.type ?? specs.type, atk: options.atk ?? attrs.atk, scale: options.scale ?? specs.scale,
     weak: specs.weak && !options.precomputed && !options.noSource, noCrit: !!options.precomputed || !!options.noSource, burnWave: !!options.burnWave,
@@ -2602,13 +2809,12 @@ function attackPacketsForTarget(frame, description, options, order, centers, cou
     return [{ ...description.packet, scale: frame.model.sideScale * frame.fx.atkMultiplier }];
   const packet = order === 0 && frame.model.firstTargetScale && !options.nonAttack ?
     { ...description.packet, scale: frame.model.firstTargetScale * frame.fx.atkMultiplier } : description.packet;
-  return morphisSplash(frame, { ...description, packet }, options, order, Math.min(count, description.directCount), individualHits) ??
-    specialistPackets(frame, packet, options, individualHits) ?? priorityPackets(frame, packet, options, order, count, individualHits, centers);
+  return specialistPackets(frame, packet, options, individualHits) ??
+    priorityPackets(frame, packet, options, order, count, individualHits, centers);
 }
 
 function packetResults(frame, packet, random) {
-  const effects = packet.noSource ? { defMods: frame.damageEffects.defMods, resMods: frame.damageEffects.resMods,
-    frail: frame.damageEffects.frail, typeFrail: frame.damageEffects.typeFrail } : frame.damageEffects;
+  const effects = packet.noSource ? targetDamageEffects(frame.damageEffects) : frame.damageEffects;
   const base = { ...packet };
   if (frame.fx.airbornePower && frame.enemy.airborne && !packet.derived && !packet.noSource)
     base.scale = (base.scale ?? 1) * frame.fx.airbornePower;
@@ -2830,6 +3036,8 @@ function safeExternalSources(values) {
 
 
 
+
+
 function estimateDuration(ctx, model, frame) {
   if (model.script && frame) return priorityDuration(frame);
   if (model.kind === "drain" && model.drainTick > 0 && model.drainRamp > 0) {
@@ -2904,14 +3112,16 @@ function staticHits(frame, options = {}) {
   const uniformRows = [];
   if (frame.ctx.profile.code === "wisdel" && frame.enemy.airborne && !frame.model.airborneAttack && !options.nonAttack)
     return { hit: 0, totalHit: 0, rows, allRows, targetHits };
-  const centers = frame.ctx.profile.code === "wisdel" ? wisdelCenters(frame, description.count) : [];
+  const volley = buildSplashVolley(frame, description, Array.from({ length: description.count }, (_, i) => i), { options });
+  const centers = !volley && frame.model.extraShocks ? wisdelCenters(frame, description.count) : [];
   for (let target = 0; target < description.count; target++) {
-    const packets = attackPacketsForTarget(frame, description, options, target, centers);
-    if (description.extraHit > 0) packets.push({ ...description.packet, weight: description.extraHit });
+    const packets = volley?.receivers.get(target) ?? attackPacketsForTarget(frame, description, options, target, centers);
+    if (packets.length && description.extraHit > 0) packets.push({ ...description.packet, weight: description.extraHit });
     const perTarget = [];
     const debuffRate = target === 0 ? frame.model.resDebuffRate : 0;
-    const atTarget = debuffRate ? { ...frame, damageEffects: { ...frame.damageEffects,
-      resMods: [...frame.damageEffects.resMods, modifier("res", "scale", debuffRate, frame.source.name, frame.op.source)] } } : frame;
+    const targetFrame = targetAmplifiedFrame(frame, target);
+    const atTarget = debuffRate ? { ...targetFrame, damageEffects: { ...targetFrame.damageEffects,
+      resMods: [...targetFrame.damageEffects.resMods, modifier("res", "scale", debuffRate, frame.source.name, frame.op.source)] } } : targetFrame;
     let resolved = atTarget;
     const append = packet => packetResults(resolved, packet);
     const beforeHit = options.nonAttack ? [] : procPackets(frame, EVENT.HIT, null, undefined, proc => proc.beforeHit);
@@ -2923,6 +3133,7 @@ function staticHits(frame, options = {}) {
         const frozen = !frame.enemy.frozenImmune && (frame.enemy.status === "frozen" || coldLayers + alreadyCold >= 2);
         const condition = frozen ? "frozen" : "cold";
         resolved = combatFrame(frame.ctx, frame.ctx.rt, frame.ctx.time, frame.ctx.skillActive, { ...frame.enemy, status: condition });
+        resolved = targetAmplifiedFrame(resolved, target);
       }
       if (!packet.derived) for (const extra of beforeHit) {
         perTarget.push(...append({ ...extra, weight: extra.weight * (packet.weight ?? 1) }));
@@ -3129,6 +3340,10 @@ function burstSummary(ctx, frame, duration) {
       extraDamage = firstDifference * result.hit + secondDifference * overload.hit;
       totalExtraDamage = firstDifference * result.totalHit + secondDifference * overload.totalHit;
     }
+    result.hitPhases = [
+      { name: "前半段", hit: result.hit, total: result.totalHit, intervalFrames: frame.timing.frames },
+      { name: "过载 · 四发期望", hit: overload.hit, total: overload.totalHit, intervalFrames: overload.frame.timing.frames },
+    ];
     result.dps = (result.dps + overload.dps) / 2;
     result.totalDps = (result.totalDps + overload.totalDps) / 2;
     result.rows.push(...overload.rows);
@@ -3426,9 +3641,10 @@ function staticComparison(ctx, withCurve = true) {
 
 
 
+
 function newTarget(enemy) {
   return { alive: true, remaining: enemy.hp, dots: [], statuses: {}, triggered: new Set(), defReduction: 0,
-    resHits: 0, injury: {}, elementUntil: 0, elementKind: null, generation: 0 };
+    resHits: 0, injury: {}, elementUntil: 0, elementKind: null, generation: 0, wisdelMarked: false };
 }
 
 function simulate(ctx, collectLog) {
@@ -3514,6 +3730,7 @@ function simulate(ctx, collectLog) {
     if (ctx.profile.code === "mlynar") liveEnemy.nearbyTargets = targets.filter(enemy => enemy.alive).length;
     return combatFrame(ctx, { ...rt, resHits: target.resHits, resDebuff: target.resDebuff,
       logosMarked: target.logosUntil > now, birdFrailUntil: target.birdFrailUntil,
+      targetIndex: index, targetBornAt: target.bornAt,
       writerDebuff: target.writerDebuff, defStackCount: target.demetrUntil > now ? target.demetrStack : 0,
       droneStacks: target.droneStacks ?? 0, firstHitAt: target.firstHitAt, chongMarkUntil: target.chongMarkUntil, kaltonWaltz: target.kaltonWaltz }, now, active, liveEnemy);
   };
@@ -3608,7 +3825,7 @@ function simulate(ctx, collectLog) {
         if (deployed && !offBoard) spawnKalton(index);
         if (a.repeatEnemy) schedule(now + 1, () => {
           const generation = target.generation + 1;
-          Object.assign(target, newTarget(ctx.enemy), { generation });
+          Object.assign(target, newTarget(ctx.enemy), { generation, bornAt: now });
           reloadAttack();
         });
       }
@@ -3698,7 +3915,7 @@ function simulate(ctx, collectLog) {
       if (normal) normal.stacked = true;
       return;
     }
-    const unit = { hp: kalton.hp, stacked: false };
+    const unit = { hp: kalton.hp, stacked: false, anchor: preferred };
     dolls.add(unit);
     mark(EVENT.DEPLOY, kalton.name);
     const attack = () => {
@@ -3727,9 +3944,10 @@ function simulate(ctx, collectLog) {
       mark(EVENT.DEFEAT, kalton.name);
     }
     if (model.stars) rt.morphStars = Math.min(model.stars.cap, (rt.morphStars ?? 0) + 1);
-    const available = targets.flatMap((target, index) => target.alive ? [index] : []);
-    const index = available[Math.floor(random() * available.length)];
     const waltz = ctx.talents[1];
+    const available = targets.flatMap((target, index) => target.alive &&
+      morphisNearby(ctx.splashGeometry, unit.anchor, index, waltz?.params.range_radius) ? [index] : []);
+    const index = available[Math.floor(random() * available.length)];
     if (waltz && index != null) {
       const p = waltz.params;
       addDot(targets[index], { key: "kaltonWaltz", cap: 1, every: p.interval, duration: p.damage_duration, packet: {
@@ -3866,8 +4084,12 @@ function simulate(ctx, collectLog) {
     let targetIds = targets.flatMap((target, i) => target.alive &&
       (!suggestions || noLimitHp || target.remaining > ctx.enemy.hp * ctx.skill.minEnemyHp) ? [i] : []).slice(0, packetInfo.count);
     if (options.targetIndex != null) targetIds = packetInfo.count > 0 && targets[options.targetIndex]?.alive ? [options.targetIndex] : [];
-    const centers = item.ctx.profile.code === "wisdel" ? wisdelCenters(item, targetIds.length, random) : [];
-    const selfSplash = isNormalAttack && item.model.splash ? engagedKaltons() : [];
+    const volley = buildSplashVolley(item, packetInfo, targetIds, { random, options });
+    const legacyCenters = !volley && item.model.extraShocks ? wisdelCenters(item, targetIds.length) : [];
+    const splashActions = [];
+    const selfSplash = isNormalAttack && volley?.kind === "morphis" ? [...dolls] : [];
+    const firstSplash = volley && isActive && sampledFirstCast !== null && firstActiveHit === null;
+    if (firstSplash) firstActiveHit = firstTotalHit = 0;
     const shared = new Map();
     const primaryBefore = stats.primary;
     const totalBefore = stats.total;
@@ -3879,8 +4101,12 @@ function simulate(ctx, collectLog) {
       }
     }
     for (const [order, index] of targetIds.entries()) {
-      const packets = attackPacketsForTarget(item, packetInfo, options, order, centers, targetIds.length);
-      if (packetInfo.extraHit > 0 && random() < packetInfo.extraHit) packets.push(packetInfo.packet);
+      const packets = volley?.receivers.get(index) ??
+        attackPacketsForTarget(item, packetInfo, options, order, legacyCenters, targetIds.length);
+      if (packets.length && packetInfo.extraHit > 0 && random() < packetInfo.extraHit) {
+        const last = packets.at(-1);
+        packets.push(volley ? { ...packetInfo.packet, splashStep: last.splashStep, splashDelay: last.splashDelay } : packetInfo.packet);
+      }
       const generation = targets[index].generation;
       if (order === 0 && item.model.resDebuffRate) targets[index].resDebuff = {
         rate: item.model.resDebuffRate, end: now + item.model.debuffTime,
@@ -3894,6 +4120,9 @@ function simulate(ctx, collectLog) {
           if (targets[index].generation !== generation || !targets[index].alive) return;
           mark(EVENT.HIT, "目标 " + (index + 1));
           const target = targets[index];
+          const actionPrimary = stats.primary;
+          const actionTotal = stats.total;
+          if (packet.wisdelMark) target.wisdelMarked = true;
           if (i === 0 && options.hitStatus && !options.groundOnly) applyStatus(target, options.hitStatus);
           if (i === 0 && item.model.coldPulse) {
             const status = { kind: "cold", duration: item.model.coldPulse, prob: 1 };
@@ -3912,6 +4141,17 @@ function simulate(ctx, collectLog) {
             for (const extra of procPackets(frame(index), EVENT.HIT, null, random, proc => proc.beforeHit)) deal(index, extra);
           }
           deal(index, { ...packet, refundOnKill: item.model.refundOnKill, firstVolley: options.firstVolley }, options.origin);
+          if (packet.wisdelShock && random() < volley.chance && target.wisdelMarked && target.alive) {
+            for (const victim of wisdelBlastTargets(item, index, targets.map((_, id) => id))) {
+              deal(victim, volley.blast);
+              if (targets[victim].alive && volley.blast.stun > 0)
+                applyStatus(targets[victim], { kind: "stun", duration: volley.blast.stun, prob: 1 });
+            }
+          }
+          if (firstSplash) {
+            firstActiveHit += stats.primary - actionPrimary;
+            firstTotalHit += stats.total - actionTotal;
+          }
           if (i === 0 && options.groundOnly && options.hitStatus && target.alive) applyStatus(target, options.hitStatus);
           if (!packet.nonAttack && veenPoison && target.alive) poisonVeen(target, 1);
           if (!packet.nonAttack && item.model.birdFrail) target.birdFrailUntil = now + item.model.fragileTime;
@@ -3920,14 +4160,22 @@ function simulate(ctx, collectLog) {
           if (countSp && i === 0 && item.fx.spPerAttack) gainSp(item.fx.spPerAttack);
         };
         const gap = item.model.hitEvery ?? a.hitGap;
-        if (i && gap) schedule(now + i * gap, hit);
+        if (volley) splashActions.push({ step: packet.splashStep, delay: packet.splashDelay ?? 0, main: !!packet.splashMain, hit });
+        else if (i && gap) schedule(now + i * gap, hit);
         else hit();
       }
     }
-    for (const doll of selfSplash) {
-      const count = Math.min(targetIds.length, packetInfo.directCount);
-      for (let i = 0; i < count && dolls.has(doll); i++) {
-        damageKalton(doll, item.attrs.atk * item.model.splash * (1 - kalton.res / 100), true);
+    const splashGap = volley?.kind === "wisdel" ? a.hitGap : 0;
+    splashActions.sort((a, b) => a.step - b.step || Number(b.main) - Number(a.main));
+    const splashStarted = now;
+    for (const { delay, hit } of splashActions) {
+      if (delay && splashGap) schedule(splashStarted + delay * splashGap, hit);
+      else hit();
+    }
+    for (const center of selfSplash.length ? volley.centers : []) {
+      for (const doll of selfSplash) {
+        if (dolls.has(doll) && morphisNearby(item.ctx.splashGeometry, center, doll.anchor))
+          damageKalton(doll, item.attrs.atk * item.model.splash * (1 - kalton.res / 100), true);
       }
     }
     if (isNormalAttack) {
@@ -5541,7 +5789,7 @@ function assumptionEditor(env, path) {
     ["clemLaunchDelay", "克莱门莎 S2 放逐舱飞行秒数", { min: 0, max: 1.5 }],
     ["clemVortexAt", "克莱门莎 S2 漩涡首次命中秒数（-1 关闭）", { min: -1, max: 16 }],
   ]) + '<div class="fields two">' +
-    checkbox("莫菲丝 敌人彼此处于溅射范围", ap + "morphCluster", a.morphCluster) +
+    checkbox("莫菲丝 S2 惊醒范围覆盖所有敌人", ap + "morphCluster", a.morphCluster) +
     checkbox("莫菲丝 攻击目标由卡尔顿阻挡", ap + "kaltonBlocked", a.kaltonBlocked) +
     checkbox("新约能天使 S2 成功偷取攻速", ap + "angel2Steal", a.angel2Steal) +
     checkbox("新约能天使 S3 首轮投递命中", ap + "angel2Delivery", a.angel2Delivery) +
@@ -5558,6 +5806,24 @@ function assumptionEditor(env, path) {
     checkbox("目标在奥斯塔正前一排", ap + "frontRow", a.frontRow) +
     checkbox("灵知／薇薇安娜／重岳 S1 等到蓄满再开技", ap + "chargedSkill", a.chargedSkill) +
     checkbox("场上有海怪（艾丽妮）", ap + "seabornEnemy", a.seabornEnemy) + "</div>";
+  const splash = selectField("无坐标时的站位", ap + "splashLayout", a.splashLayout,
+    [["default", "沿用干员预设"], ["cluster", "完全聚团"], ["spread", "完全散开"]]) +
+    inputField("敌人坐标（格）", ap + "splashPositions", a.splashPositions,
+      { type: "text", maxlength: 450, placeholder: "0,0 / 0.8,0 / 1.6,0" }) +
+    fields([["splashEligible", "可直接选中的前 N 个敌人（0 全部）", { max: 24, step: 1 }],
+      ["splashCollision", "维什戴尔 榴弹受击半径（格）", { max: 5, step: 0.05 }]]) +
+    checkbox("维什戴尔 静态开打前已有残影", ap + "wisdelPriorMarks", a.wisdelPriorMarks) +
+    '<p class="sub">按索敌顺序逐个填写坐标，数量与敌人配置一致。坐标表覆盖聚团或散开预设。</p>';
+  const support = selectField("塞雷娅 · 钙质化", ap + "sariaLevel", a.sariaLevel,
+    [[0, "关闭"], ...Array.from({ length: 10 }, (_, i) =>
+      [i + 1, i < 7 ? "等级 " + (i + 1) : "专精 " + (i - 6)])]) +
+    fields([["sariaStart", "钙质化开启时间 (s)"], ["sariaTargets", "覆盖前 N 个敌人（0 全部）", { max: 24, step: 1 }]]) +
+    selectField("凛御银灰 · 胜利的远景", ap + "silverState", a.silverState,
+      [["", "关闭"], ["initial", "初始 · 20% 脆弱"], ["elite", "精锐 · 25% 脆弱"]]) +
+    fields([["silverStart", "胜利的远景开启时间 (s)"], ["silverFirstHit", "丹增首击延迟 (s)", { max: 48 }],
+      ["silverHitFrames", "丹增命中间隔（帧）", { min: 1, max: 3600, step: 1 }],
+      ["silverTargets", "命中前 N 个敌人（0 全部）", { max: 24, step: 1 }]]) +
+    '<p class="sub">静态值根据快照时刻判定覆盖。时间轴模拟一轮增幅。丹增仅施加脆弱，友方伤害和治疗不计入受益者输出。</p>';
   const mods = fields([["atkFlat", "攻击直接加算", { min: -1000000 }], ["atkRate", "攻击直接乘算比例", { min: -1 }],
     ["atkFinalAdd", "攻击最终加算", { min: -1000000 }], ["atkFactor", "攻击最终乘算倍率"],
     ["aspdAdd", "攻速加算", { min: -1000 }], ["speedScale", "攻速最终倍率"],
@@ -5579,6 +5845,8 @@ function assumptionEditor(env, path) {
   return fields([["seconds", "战斗时间 (s)", { min: 1, max: 900 }], ["snapshot", "静态快照 (s)", { max: 900 }]]) +
     fold("时间轴时间与目标设置", combat, path + ".timelineSettings") +
     fold("队伍与站位参数", team, path + ".teamSettings") +
+    fold("多目标溅射站位", splash, path + ".splashSettings") +
+    fold("友方增幅技能", support, path + ".supportSkills") +
     fold("专属机制参数", special, path + ".operatorMechanics") +
     fold("自定义属性及穿透", mods, path + ".modifiers") +
     fold("独立伤害来源", '<p class="sub">填写召唤物或环境的基础伤害与频率，用于累计伤害。</p>' + sources +
@@ -5722,7 +5990,10 @@ function singlePage(db, ui) {
     [num(report.seconds) + " 秒累计", report.cumulative, null, null, report.multi],
   ];
   if (report.skill?.duration === Infinity) summary[1][0] += "（持续）";
-  if (report.timeline && !(report.ctx.skill.elementAmmo && report.timeline.activeDps != null)) summary.push(["时间轴首个技能窗口", null, report.timeline.activeDps, null, report.timeline.firstActiveDamage]);
+  if (report.skill?.hitPhases) summary[1][0] += "（单次伤害取前半段）";
+  if (report.timeline && !(report.ctx.skill.elementAmmo && report.timeline.activeDps != null)) summary.push(["时间轴首个技能窗口", report.timeline.firstActiveHit, report.timeline.activeDps,
+    report.timeline.firstEnd > report.timeline.firstCast ? report.timeline.firstActiveTotal / (report.timeline.firstEnd - report.timeline.firstCast) : null,
+    report.timeline.firstActiveDamage]);
   const table = '<section class="card">' + cardTitle("输出汇总", "details",
     action("计算明细", "tab", "details", "small")) + '<div class="table-wrap"><table><thead><tr>' +
     ["输出窗口", "单体伤害", "单体 DPS", "多目标 DPS", "窗口总伤害"].map((t, i) => '<th class="' + (i ? "num" : "") + '">' + t + "</th>").join("") +
@@ -5947,10 +6218,12 @@ function detailPage(db, ui) {
     label, timingModes[rate.mode], num(rate.base), rate.mode === "fixed" ? "—" : num(rate.effectiveSpeed),
     rate.mode === "fixed" ? "—" : num(rate.cooldown * COMBAT_FPS), num(rate.frames), num(rate.seconds), num(rate.perSecond),
   ]);
+  const amplifiers = Object.values(ctx.amplifiers).filter(Boolean);
+  const effectiveAmps = new Set(normal.fx.amplifiers.map(row => row.name));
   const timelineRows = report.timeline?.log ?? [];
   const sim = report.timeline ? '<section class="card">' + cardTitle("事件时间轴", "clock") +
     facts([["首个技能启动", num(report.timeline.firstCast) + " s"], ["已开启技能", num(report.timeline.casts)],
-      ["首个技能窗口伤害", num(report.timeline.firstActiveDamage)], ["观测技能 DPS", num(report.timeline.activeDps)],
+      ["首轮技能攻击伤害", num(report.timeline.firstActiveHit)], ["首个技能窗口伤害", num(report.timeline.firstActiveDamage)], ["观测技能 DPS", num(report.timeline.activeDps)],
       ["首轮观测周期 DPS", num(report.timeline.observedCycleDps)], ["整场平均 DPS", num(report.timeline.battleDps)], ["击倒", num(report.timeline.kills)],
       ["元素损伤", num(report.timeline.injury)]]) +
     fold("查看事件记录（最多 650 条）", tableOf(["逻辑帧", "秒", "事件", "对象／来源", "伤害", "当前技力"],
@@ -5974,6 +6247,13 @@ function detailPage(db, ui) {
     sourceLink(FORMULAS + "#伤害", "伤害公式") + " · " + sourceLink(TERMS, "伤判术语") + "</p>" +
     (impacts.length ? tableOf(["窗口", "伤害来源", "类型", "原始伤害", "有效防御", "有效法抗", "减伤后", "伤害倍率", "权重", "期望"],
       impacts.slice(0, 100).map(showHit)) : '<p class="sub">当前窗口无可用的直接伤害记录。</p>') +
+    (report.skill?.hitPhases ? fold("分阶段的每轮攻击", tableOf(["阶段", "主目标伤害", "所有目标伤害", "攻击间隔帧数"],
+      report.skill.hitPhases.map(row => [html(row.name), num(row.hit), num(row.total), num(row.intervalFrames)])), "detail.hitPhases", true) : "") +
+    (amplifiers.length ? fold("友方增幅技能", tableOf(["技能", "等级", "效果", "目标范围", "快照目标 1", "资料"],
+      amplifiers.map(row => [html(row.name), row.level > 7 ? "专精 " + (row.level - 7) : num(row.level),
+        row.scale ? "法术伤害 ×" + num(row.scale) : "脆弱 " + num(100 * row.frail) + "%",
+        row.targets ? "前 " + row.targets + " 个目标" : "全部目标",
+        effectiveAmps.has(row.name) ? "命中覆盖" : "时间窗外", sourceLink(row.url)])), "detail.amplifiers", true) : "") +
     (normal.fx.damageMods.length ? fold("伤害倍率来源", tableOf(["来源", "倍率", "资料"],
       normal.fx.damageMods.map(mod => [html(mod.label), num(mod.value), sourceLink(mod.url)])), "detail.damageMods", true) : "") +
     '</section>' + sim + '<section class="card">' + cardTitle("验证与假设", "data") + alerts + "</section>";

@@ -125,7 +125,10 @@ export function singlePage(db, ui) {
     [num(report.seconds) + " 秒累计", report.cumulative, null, null, report.multi],
   ];
   if (report.skill?.duration === Infinity) summary[1][0] += "（持续）";
-  if (report.timeline && !(report.ctx.skill.elementAmmo && report.timeline.activeDps != null)) summary.push(["时间轴首个技能窗口", null, report.timeline.activeDps, null, report.timeline.firstActiveDamage]);
+  if (report.skill?.hitPhases) summary[1][0] += "（单次伤害取前半段）";
+  if (report.timeline && !(report.ctx.skill.elementAmmo && report.timeline.activeDps != null)) summary.push(["时间轴首个技能窗口", report.timeline.firstActiveHit, report.timeline.activeDps,
+    report.timeline.firstEnd > report.timeline.firstCast ? report.timeline.firstActiveTotal / (report.timeline.firstEnd - report.timeline.firstCast) : null,
+    report.timeline.firstActiveDamage]);
   const table = '<section class="card">' + cardTitle("输出汇总", "details",
     action("计算明细", "tab", "details", "small")) + '<div class="table-wrap"><table><thead><tr>' +
     ["输出窗口", "单体伤害", "单体 DPS", "多目标 DPS", "窗口总伤害"].map((t, i) => '<th class="' + (i ? "num" : "") + '">' + t + "</th>").join("") +

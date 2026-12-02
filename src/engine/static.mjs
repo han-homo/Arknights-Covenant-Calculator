@@ -4,6 +4,8 @@ import { combatFrame, combatRuntime, packetResults, packetsForAttack, attackPack
 import { priorityDuration, priorityImpacts, wisdelCenters, wisdelShadow } from "./priority.mjs";
 import { summonOutput, timingSlots, trapImpact } from "./season-output.mjs";
 import { kaltonStaticOutput } from "./morphis.mjs";
+import { buildSplashVolley } from "./splash.mjs";
+import { targetAmplifiedFrame } from "./support.mjs";
 import { requiredSkillSp, shieldImpacts, spentSkillSp, vortexImpacts } from "./specialist-output.mjs";
 import { levitationDuration, targetHealthRatio } from "./extended-output.mjs";
 
@@ -81,14 +83,16 @@ export function staticHits(frame, options = {}) {
   const uniformRows = [];
   if (frame.ctx.profile.code === "wisdel" && frame.enemy.airborne && !frame.model.airborneAttack && !options.nonAttack)
     return { hit: 0, totalHit: 0, rows, allRows, targetHits };
-  const centers = frame.ctx.profile.code === "wisdel" ? wisdelCenters(frame, description.count) : [];
+  const volley = buildSplashVolley(frame, description, Array.from({ length: description.count }, (_, i) => i), { options });
+  const centers = !volley && frame.model.extraShocks ? wisdelCenters(frame, description.count) : [];
   for (let target = 0; target < description.count; target++) {
-    const packets = attackPacketsForTarget(frame, description, options, target, centers);
-    if (description.extraHit > 0) packets.push({ ...description.packet, weight: description.extraHit });
+    const packets = volley?.receivers.get(target) ?? attackPacketsForTarget(frame, description, options, target, centers);
+    if (packets.length && description.extraHit > 0) packets.push({ ...description.packet, weight: description.extraHit });
     const perTarget = [];
     const debuffRate = target === 0 ? frame.model.resDebuffRate : 0;
-    const atTarget = debuffRate ? { ...frame, damageEffects: { ...frame.damageEffects,
-      resMods: [...frame.damageEffects.resMods, modifier("res", "scale", debuffRate, frame.source.name, frame.op.source)] } } : frame;
+    const targetFrame = targetAmplifiedFrame(frame, target);
+    const atTarget = debuffRate ? { ...targetFrame, damageEffects: { ...targetFrame.damageEffects,
+      resMods: [...targetFrame.damageEffects.resMods, modifier("res", "scale", debuffRate, frame.source.name, frame.op.source)] } } : targetFrame;
     let resolved = atTarget;
     const append = packet => packetResults(resolved, packet);
     const beforeHit = options.nonAttack ? [] : procPackets(frame, EVENT.HIT, null, undefined, proc => proc.beforeHit);
@@ -100,6 +104,7 @@ export function staticHits(frame, options = {}) {
         const frozen = !frame.enemy.frozenImmune && (frame.enemy.status === "frozen" || coldLayers + alreadyCold >= 2);
         const condition = frozen ? "frozen" : "cold";
         resolved = combatFrame(frame.ctx, frame.ctx.rt, frame.ctx.time, frame.ctx.skillActive, { ...frame.enemy, status: condition });
+        resolved = targetAmplifiedFrame(resolved, target);
       }
       if (!packet.derived) for (const extra of beforeHit) {
         perTarget.push(...append({ ...extra, weight: extra.weight * (packet.weight ?? 1) }));
@@ -306,6 +311,10 @@ function burstSummary(ctx, frame, duration) {
       extraDamage = firstDifference * result.hit + secondDifference * overload.hit;
       totalExtraDamage = firstDifference * result.totalHit + secondDifference * overload.totalHit;
     }
+    result.hitPhases = [
+      { name: "前半段", hit: result.hit, total: result.totalHit, intervalFrames: frame.timing.frames },
+      { name: "过载 · 四发期望", hit: overload.hit, total: overload.totalHit, intervalFrames: overload.frame.timing.frames },
+    ];
     result.dps = (result.dps + overload.dps) / 2;
     result.totalDps = (result.totalDps + overload.totalDps) / 2;
     result.rows.push(...overload.rows);

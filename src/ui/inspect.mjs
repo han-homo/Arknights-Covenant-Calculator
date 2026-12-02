@@ -75,10 +75,12 @@ export function detailPage(db, ui) {
     label, timingModes[rate.mode], num(rate.base), rate.mode === "fixed" ? "—" : num(rate.effectiveSpeed),
     rate.mode === "fixed" ? "—" : num(rate.cooldown * COMBAT_FPS), num(rate.frames), num(rate.seconds), num(rate.perSecond),
   ]);
+  const amplifiers = Object.values(ctx.amplifiers).filter(Boolean);
+  const effectiveAmps = new Set(normal.fx.amplifiers.map(row => row.name));
   const timelineRows = report.timeline?.log ?? [];
   const sim = report.timeline ? '<section class="card">' + cardTitle("事件时间轴", "clock") +
     facts([["首个技能启动", num(report.timeline.firstCast) + " s"], ["已开启技能", num(report.timeline.casts)],
-      ["首个技能窗口伤害", num(report.timeline.firstActiveDamage)], ["观测技能 DPS", num(report.timeline.activeDps)],
+      ["首轮技能攻击伤害", num(report.timeline.firstActiveHit)], ["首个技能窗口伤害", num(report.timeline.firstActiveDamage)], ["观测技能 DPS", num(report.timeline.activeDps)],
       ["首轮观测周期 DPS", num(report.timeline.observedCycleDps)], ["整场平均 DPS", num(report.timeline.battleDps)], ["击倒", num(report.timeline.kills)],
       ["元素损伤", num(report.timeline.injury)]]) +
     fold("查看事件记录（最多 650 条）", tableOf(["逻辑帧", "秒", "事件", "对象／来源", "伤害", "当前技力"],
@@ -102,6 +104,13 @@ export function detailPage(db, ui) {
     sourceLink(FORMULAS + "#伤害", "伤害公式") + " · " + sourceLink(TERMS, "伤判术语") + "</p>" +
     (impacts.length ? tableOf(["窗口", "伤害来源", "类型", "原始伤害", "有效防御", "有效法抗", "减伤后", "伤害倍率", "权重", "期望"],
       impacts.slice(0, 100).map(showHit)) : '<p class="sub">当前窗口无可用的直接伤害记录。</p>') +
+    (report.skill?.hitPhases ? fold("分阶段的每轮攻击", tableOf(["阶段", "主目标伤害", "所有目标伤害", "攻击间隔帧数"],
+      report.skill.hitPhases.map(row => [html(row.name), num(row.hit), num(row.total), num(row.intervalFrames)])), "detail.hitPhases", true) : "") +
+    (amplifiers.length ? fold("友方增幅技能", tableOf(["技能", "等级", "效果", "目标范围", "快照目标 1", "资料"],
+      amplifiers.map(row => [html(row.name), row.level > 7 ? "专精 " + (row.level - 7) : num(row.level),
+        row.scale ? "法术伤害 ×" + num(row.scale) : "脆弱 " + num(100 * row.frail) + "%",
+        row.targets ? "前 " + row.targets + " 个目标" : "全部目标",
+        effectiveAmps.has(row.name) ? "命中覆盖" : "时间窗外", sourceLink(row.url)])), "detail.amplifiers", true) : "") +
     (normal.fx.damageMods.length ? fold("伤害倍率来源", tableOf(["来源", "倍率", "资料"],
       normal.fx.damageMods.map(mod => [html(mod.label), num(mod.value), sourceLink(mod.url)])), "detail.damageMods", true) : "") +
     '</section>' + sim + '<section class="card">' + cardTitle("验证与假设", "data") + alerts + "</section>";
