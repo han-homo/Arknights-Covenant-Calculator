@@ -235,7 +235,8 @@ export function assumptionEditor(env, path) {
   const ap = path + ".assumptions.";
   const fields = (inputs) => '<div class="fields two">' + inputs.map(([key, label, setting]) =>
     inputField(label, ap + key, a[key], setting)).join("") + "</div>";
-  const combat = fields([
+  const combat = selectField("战斗逻辑帧率", ap + "fps", a.fps,
+    [[20, "20 帧／秒 · 规程领袖回合"], [30, "30 帧／秒 · 训练或常规回合"]]) + fields([
     ["deployAt", "部署时间 (s)"], ["enterAt", "入场时间 (s)"], ["firstAttack", "起手延迟 (s)"],
     ["hitGap", "多段间隔 (s)", { max: 1 }], ["castDelay", "自动开技延迟 (s)"], ["incomingEvery", "受击间隔 (s)"],
     ["seed", "随机种子", { step: 1, max: 4294967295 }], ["blocked", "阻挡目标数", { step: 1, max: 24 }],
@@ -254,6 +255,12 @@ export function assumptionEditor(env, path) {
     checkbox("海嗣与干员范围重叠", ap + "summonOverlap", a.summonOverlap) +
     checkbox("起始已受到伤害", ap + "damageTaken", a.damageTaken);
   const special = fields([
+    ["degenFinalDelay", "锏 S3 末段延迟 (s)", { min: 0.05, max: 3 }],
+    ["leiziTiles", "司霆惊蛰 可落雷地块数", { min: 1, max: 40, step: 1 }],
+    ["leiziDirections", "司霆惊蛰 S1 每目标命中方向数", { min: 1, max: 3, step: 1 }],
+    ["leiziCurrentHits", "司霆惊蛰 S3 命中目标的电流数", { min: 0, max: 4, step: 1 }],
+    ["leiziCurrentRepeats", "司霆惊蛰 S3 每道电流命中次数", { min: 1, max: 6, step: 1 }],
+    ["aglnaGlideDelay", "予愿安洁莉娜 S2 滑翔弹道延迟 (s)", { min: 0, max: 1 }],
     ["wisdelSummons", "魂灵之影可接敌上限", { min: 0, max: 3, step: 1 }],
     ["waveHits", "塔露拉每波簇火命中数", { min: 1, max: 13, step: 1 }],
     ["initialEnergy", "维伊／黑键静态首轮或部署存能", { min: 0, max: 9, step: 1 }],
@@ -274,6 +281,7 @@ export function assumptionEditor(env, path) {
     ["clemLaunchDelay", "克莱门莎 S2 放逐舱飞行秒数", { min: 0, max: 1.5 }],
     ["clemVortexAt", "克莱门莎 S2 漩涡首次命中秒数（-1 关闭）", { min: -1, max: 16 }],
   ]) + '<div class="fields two">' +
+    checkbox("司霆惊蛰 S2 计入开技落雷叠层", ap + "leiziOpeningStacks", a.leiziOpeningStacks) +
     checkbox("莫菲丝 S2 惊醒范围覆盖所有敌人", ap + "morphCluster", a.morphCluster) +
     checkbox("莫菲丝 攻击目标由卡尔顿阻挡", ap + "kaltonBlocked", a.kaltonBlocked) +
     checkbox("新约能天使 S2 成功偷取攻速", ap + "angel2Steal", a.angel2Steal) +

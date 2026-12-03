@@ -1,4 +1,4 @@
-import { integerInput, normalizeAssumptions, normalizeEnemy } from "../engine/rules.mjs";
+import { COMBAT_FPS, TRAINING_FPS, integerInput, normalizeAssumptions, normalizeEnemy } from "../engine/rules.mjs";
 import { safeExternalSources } from "../engine/combat-effects.mjs";
 
 const STORE_KEY = "regulation-dps-workbench-v1";
@@ -6,7 +6,7 @@ const LIBRARY_KEY = "regulation-dps-library-v1";
 export const categories = { preset: "固定干员", slot: "原型槽位", backup: "原型补位", custom: "本地自选", candidate: "自选候选", special: "策略专属" };
 export const tierText = ["", "Ⅰ", "Ⅱ", "Ⅲ", "Ⅳ", "Ⅴ", "Ⅵ"];
 export const statusNames = { normal: "常态", cold: "寒冷", frozen: "冻结", stun: "晕眩",
-  fear: "恐惧", slow: "停顿", bind: "束缚", palsy: "麻痹", element: "元素爆发",
+  fear: "恐惧", slow: "停顿", bind: "束缚", palsy: "麻痹", tremble: "战栗", element: "元素爆发",
   burn: "灼燃爆发", dark: "凋亡爆发", sanity: "神经爆发" };
 export const metricNames = { normal: "普通 DPS", skill: "技能 DPS", cycle: "全周期 DPS", cumulative: "累计伤害" };
 export const qualityNames = { base: "基础", advanced: "进阶", combo: "组合" };
@@ -53,18 +53,26 @@ function validEquipment(values, db) {
   return Array.isArray(values) ? values.slice(0, 6).map(id => db.equipment.some(item => item.id === id) ? id : "") : [];
 }
 
-function cleanConfig(input, fallback, db) {
+export function rescaleFrames(frames, sourceFps, targetFps) {
+  return frames > 0 ? Math.min(3600, Math.max(1, Math.round(frames * targetFps / sourceFps))) : 0;
+}
+
+function cleanConfig(input, fallback, db, oldFps) {
   const config = asObject(input);
   const op = db.operators.find(item => item.id === config.operator) ?? db.operators.find(item => item.id === fallback.operator) ?? db.operators[0];
   const state = config.state === "elite" ? "elite" : "initial";
   const skill = ["default", "none", ...op.states[state].skills.map(item => item.id)];
+  const readFrames = key => {
+    const count = integerInput(config[key], 0, 0, 3600);
+    return oldFps ? rescaleFrames(count, oldFps, COMBAT_FPS) : count;
+  };
   return { operator: op.id, state, skill: among(config.skill, skill, "default"),
     module: among(config.module, ["default", "none", ...op.modules.map(item => item.id)], "default"),
     moduleRank: config.moduleRank === "" || config.moduleRank === undefined ? "" : integerInput(config.moduleRank, 1, 1, 3),
     trust: integerInput(config.trust, 0, 0, 100), potential: integerInput(config.potential, 0, 0, op.potentials.length),
     cultivate: integerInput(config.cultivate, 0, 0, db.cultivation.length - 1),
-    normalFrames: integerInput(config.normalFrames, 0, 0, 3600),
-    skillFrames: integerInput(config.skillFrames, 0, 0, 3600), equipment: validEquipment(config.equipment, db) };
+    normalFrames: readFrames("normalFrames"),
+    skillFrames: readFrames("skillFrames"), equipment: validEquipment(config.equipment, db) };
 }
 
 function cleanEnvironment(input, db) {
@@ -79,10 +87,13 @@ function cleanEnvironment(input, db) {
   const lineup = (Array.isArray(env.lineup) ? env.lineup.slice(0, 26) : []).filter(row => row && db.operators.some(op => op.id === row.operator))
     .map(row => ({ operator: row.operator, state: row.state === "elite" ? "elite" : "initial", bench: !!row.bench,
       equipment: validEquipment(row.equipment, db) }));
+  const assumptions = normalizeAssumptions(asObject(env.assumptions));
+  if (env.assumptions?.fps === undefined && env.assumptions?.silverHitFrames !== undefined)
+    assumptions.silverHitFrames = rescaleFrames(assumptions.silverHitFrames, TRAINING_FPS, assumptions.fps);
   return {
     analysisMode: env.analysisMode === "timeline" ? "timeline" : "static",
     bondMode: env.bondMode === "lineup" ? "lineup" : "manual",
-    enemy: normalizeEnemy(asObject(env.enemy)), assumptions: normalizeAssumptions(asObject(env.assumptions)),
+    enemy: normalizeEnemy(asObject(env.enemy)), assumptions,
     bonds, lineup, external: safeExternalSources(env.external),
     enemyId: db.enemies.some(e => e.id === env.enemyId) ? env.enemyId : "",
     difficulty: db.modes.some(mode => mode.id === env.difficulty) ? env.difficulty : "",
@@ -96,17 +107,18 @@ export function cleanUI(input, db) {
   const compare = asObject(root.compare);
   const rank = asObject(root.rank);
   const dataView = asObject(root.dataView);
+  const legacyFps = env => env?.assumptions?.fps === undefined ? TRAINING_FPS : 0;
   const groups = ["operators", "bonds", "equipment", "strategies", "enemies", "tokens"];
   return {
     tab: among(root.tab, tabs, "single"), graph: among(root.graph, graphKinds, "bondDps"),
     graphBond: among(root.graphBond, db.bonds.map(b => b.id), fresh.graphBond),
     graphLayers: asText(root.graphLayers, fresh.graphLayers, 300),
-    config: cleanConfig(root.config ?? fresh.config, fresh.config, db), env: cleanEnvironment(root.env ?? fresh.env, db),
+    config: cleanConfig(root.config ?? fresh.config, fresh.config, db, legacyFps(root.env)), env: cleanEnvironment(root.env ?? fresh.env, db),
     compare: { metric: among(compare.metric, Object.keys(metricNames), fresh.compare.metric),
       series: among(compare.series, ["damage", "dps"], "damage"),
       rows: (Array.isArray(compare.rows) && compare.rows.length ? compare.rows.slice(0, 8) : fresh.compare.rows)
         .filter(row => row && typeof row === "object").map(row => ({
-          config: cleanConfig(row.config, fresh.config, db), env: cleanEnvironment(row.env ?? fresh.env, db), own: !!row.own,
+          config: cleanConfig(row.config, fresh.config, db, legacyFps(row.own ? row.env : root.env)), env: cleanEnvironment(row.env ?? fresh.env, db), own: !!row.own,
         })) },
     rank: { state: rank.state === "elite" ? "elite" : "initial", bond: among(rank.bond, ["", ...db.bonds.map(b => b.id)], fresh.rank.bond),
       profession: asText(rank.profession), tier: among(rank.tier, ["", "1", "2", "3", "4", "5", "6"], ""),

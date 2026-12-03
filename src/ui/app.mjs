@@ -1,6 +1,6 @@
 import { normalizeEnemy } from "../engine/rules.mjs";
 import { associatedBonds, equippedOperator, resolveBonds } from "../engine/season.mjs";
-import { readStoredUI, persistUI, cleanUI, createConfig, localLibrary, persistLibrary, clearLibrary, applyLocalData, downloadFile, encodeCsv, decodeCsv } from "./state.mjs";
+import { readStoredUI, persistUI, cleanUI, createConfig, localLibrary, persistLibrary, clearLibrary, applyLocalData, downloadFile, encodeCsv, decodeCsv, rescaleFrames } from "./state.mjs";
 import { drawChart } from "./charts.mjs";
 import { action, cardTitle, checkbox, environmentCards, fold, html, icon, operatorForm, segment } from "./forms.mjs";
 import { singlePage, comparisonPage, rankingPage, equipmentPage, rankControls } from "./results.mjs";
@@ -179,7 +179,15 @@ function handleChangedPath(path, value) {
   const key = path.split(".").at(-1);
   const parent = path.includes(".") ? path.slice(0, path.lastIndexOf(".")) : "";
   if (key === "bench") value = value === "yes";
-  if (key === "agileNear" || key === "cultivate") value = Number(value);
+  if (key === "agileNear" || key === "cultivate" || key === "fps") value = Number(value);
+  if (key === "fps") {
+    const a = getValue(parent);
+    const configs = parent === "env.assumptions" ? [ui.config, ...ui.compare.rows.filter(row => !row.own).map(row => row.config)] :
+      [getValue(parent.split(".").slice(0, -2).join(".")).config];
+    for (const config of configs) for (const field of ["normalFrames", "skillFrames"])
+      config[field] = rescaleFrames(config[field], a.fps, value);
+    a.silverHitFrames = rescaleFrames(a.silverHitFrames, a.fps, value);
+  }
   assign(path, value);
   const isOperatorConfig = parent === "config" || parent.endsWith(".config");
   if (key === "skill" && isOperatorConfig) getValue(parent).skillFrames = 0;

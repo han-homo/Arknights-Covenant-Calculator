@@ -2,6 +2,7 @@
   "schema": 1,
   "season": "V3_1_1",
   "collected": "2026-12-02",
+  "fps": 20,
   "counts": {
     "initial": {
       "verified": 45,
@@ -15322,7 +15323,7 @@
               "id": "skchr_blkkgt_2",
               "name": "无声的嘲笑",
               "level": 4,
-              "handler": "strike",
+              "handler": "sequence",
               "supported": true
             },
             {
@@ -15354,7 +15355,7 @@
               "id": "skchr_blkkgt_2",
               "name": "无声的嘲笑",
               "level": 7,
-              "handler": "strike",
+              "handler": "sequence",
               "supported": true
             },
             {
@@ -16888,8 +16889,8 @@
           "recovery": "INCREASE_WHEN_ATTACK",
           "charges": 1,
           "rawDuration": -1,
-          "normalFrames": 30,
-          "skillFrames": 30,
+          "normalFrames": 20,
+          "skillFrames": 20,
           "skillDps": true,
           "cycleDps": true,
           "status": "estimate",
@@ -16924,8 +16925,8 @@
           "recovery": "INCREASE_WHEN_ATTACK",
           "charges": 1,
           "rawDuration": -1,
-          "normalFrames": 27,
-          "skillFrames": 27,
+          "normalFrames": 18,
+          "skillFrames": 18,
           "skillDps": true,
           "cycleDps": true,
           "status": "estimate",
@@ -16968,7 +16969,7 @@
           "recovery": "INCREASE_WITH_TIME",
           "charges": 1,
           "rawDuration": 0,
-          "normalFrames": 48,
+          "normalFrames": 32,
           "skillFrames": null,
           "skillDps": false,
           "cycleDps": true,
@@ -17004,7 +17005,7 @@
           "recovery": "INCREASE_WITH_TIME",
           "charges": 2,
           "rawDuration": 0,
-          "normalFrames": 48,
+          "normalFrames": 32,
           "skillFrames": null,
           "skillDps": false,
           "cycleDps": true,
@@ -17048,8 +17049,8 @@
           "recovery": "INCREASE_WITH_TIME",
           "charges": 1,
           "rawDuration": 15,
-          "normalFrames": 32,
-          "skillFrames": 32,
+          "normalFrames": 21,
+          "skillFrames": 21,
           "skillDps": true,
           "cycleDps": true,
           "status": "verified",
@@ -17084,8 +17085,8 @@
           "recovery": "INCREASE_WITH_TIME",
           "charges": 1,
           "rawDuration": 15,
-          "normalFrames": 32,
-          "skillFrames": 32,
+          "normalFrames": 21,
+          "skillFrames": 21,
           "skillDps": true,
           "cycleDps": true,
           "status": "verified",
@@ -17128,7 +17129,7 @@
           "recovery": "INCREASE_WITH_TIME",
           "charges": 1,
           "rawDuration": -1,
-          "normalFrames": 90,
+          "normalFrames": 60,
           "skillFrames": null,
           "skillDps": false,
           "cycleDps": true,
@@ -17165,7 +17166,7 @@
           "recovery": "INCREASE_WITH_TIME",
           "charges": 1,
           "rawDuration": -1,
-          "normalFrames": 90,
+          "normalFrames": 60,
           "skillFrames": null,
           "skillDps": false,
           "cycleDps": true,
@@ -17210,8 +17211,8 @@
           "recovery": "INCREASE_WITH_TIME",
           "charges": 1,
           "rawDuration": -1,
-          "normalFrames": 78,
-          "skillFrames": 40,
+          "normalFrames": 52,
+          "skillFrames": 27,
           "skillDps": true,
           "cycleDps": true,
           "status": "estimate",
@@ -17247,8 +17248,8 @@
           "recovery": "INCREASE_WITH_TIME",
           "charges": 1,
           "rawDuration": -1,
-          "normalFrames": 78,
-          "skillFrames": 35,
+          "normalFrames": 52,
+          "skillFrames": 24,
           "skillDps": true,
           "cycleDps": true,
           "status": "estimate",
@@ -17292,8 +17293,8 @@
           "recovery": "INCREASE_WITH_TIME",
           "charges": 1,
           "rawDuration": 30,
-          "normalFrames": 39,
-          "skillFrames": 39,
+          "normalFrames": 26,
+          "skillFrames": 26,
           "skillDps": true,
           "cycleDps": true,
           "status": "estimate",
@@ -17328,8 +17329,8 @@
           "recovery": "INCREASE_WITH_TIME",
           "charges": 1,
           "rawDuration": 30,
-          "normalFrames": 37,
-          "skillFrames": 37,
+          "normalFrames": 25,
+          "skillFrames": 25,
           "skillDps": true,
           "cycleDps": true,
           "status": "estimate",
@@ -17373,8 +17374,8 @@
           "recovery": "INCREASE_WITH_TIME",
           "charges": 1,
           "rawDuration": 40,
-          "normalFrames": 54,
-          "skillFrames": 60,
+          "normalFrames": 36,
+          "skillFrames": 40,
           "skillDps": true,
           "cycleDps": true,
           "status": "estimate",
@@ -17411,8 +17412,8 @@
           "recovery": "INCREASE_WITH_TIME",
           "charges": 1,
           "rawDuration": 40,
-          "normalFrames": 54,
-          "skillFrames": 60,
+          "normalFrames": 36,
+          "skillFrames": 40,
           "skillDps": true,
           "cycleDps": true,
           "status": "estimate",
@@ -17458,8 +17459,8 @@
           "recovery": "INCREASE_WITH_TIME",
           "charges": 1,
           "rawDuration": 35,
-          "normalFrames": 60,
-          "skillFrames": 46,
+          "normalFrames": 40,
+          "skillFrames": 31,
           "skillDps": true,
           "cycleDps": true,
           "status": "estimate",
@@ -17497,8 +17498,8 @@
           "recovery": "INCREASE_WITH_TIME",
           "charges": 1,
           "rawDuration": 35,
-          "normalFrames": 60,
-          "skillFrames": 46,
+          "normalFrames": 40,
+          "skillFrames": 31,
           "skillDps": true,
           "cycleDps": true,
           "status": "estimate",
@@ -17543,8 +17544,8 @@
           "recovery": "INCREASE_WITH_TIME",
           "charges": 1,
           "rawDuration": 48,
-          "normalFrames": 36,
-          "skillFrames": 36,
+          "normalFrames": 24,
+          "skillFrames": 24,
           "skillDps": true,
           "cycleDps": true,
           "status": "estimate",
@@ -17580,8 +17581,8 @@
           "recovery": "INCREASE_WITH_TIME",
           "charges": 1,
           "rawDuration": 48,
-          "normalFrames": 36,
-          "skillFrames": 36,
+          "normalFrames": 24,
+          "skillFrames": 24,
           "skillDps": true,
           "cycleDps": true,
           "status": "estimate",
@@ -17624,8 +17625,8 @@
           "recovery": "INCREASE_WITH_TIME",
           "charges": 1,
           "rawDuration": 15,
-          "normalFrames": 23,
-          "skillFrames": 17,
+          "normalFrames": 16,
+          "skillFrames": 11,
           "skillDps": true,
           "cycleDps": true,
           "status": "estimate",
@@ -17661,8 +17662,8 @@
           "recovery": "INCREASE_WITH_TIME",
           "charges": 1,
           "rawDuration": 18,
-          "normalFrames": 21,
-          "skillFrames": 14,
+          "normalFrames": 14,
+          "skillFrames": 9,
           "skillDps": true,
           "cycleDps": true,
           "status": "estimate",
@@ -17706,8 +17707,8 @@
           "recovery": "INCREASE_WITH_TIME",
           "charges": 1,
           "rawDuration": 25,
-          "normalFrames": 38,
-          "skillFrames": 30,
+          "normalFrames": 25,
+          "skillFrames": 20,
           "skillDps": true,
           "cycleDps": true,
           "status": "estimate",
@@ -17743,8 +17744,8 @@
           "recovery": "INCREASE_WITH_TIME",
           "charges": 1,
           "rawDuration": 25,
-          "normalFrames": 38,
-          "skillFrames": 30,
+          "normalFrames": 25,
+          "skillFrames": 20,
           "skillDps": true,
           "cycleDps": true,
           "status": "estimate",
@@ -17788,7 +17789,7 @@
           "recovery": "INCREASE_WITH_TIME",
           "charges": 2,
           "rawDuration": -1,
-          "normalFrames": 48,
+          "normalFrames": 32,
           "skillFrames": null,
           "skillDps": false,
           "cycleDps": true,
@@ -17825,7 +17826,7 @@
           "recovery": "INCREASE_WITH_TIME",
           "charges": 2,
           "rawDuration": -1,
-          "normalFrames": 48,
+          "normalFrames": 32,
           "skillFrames": null,
           "skillDps": false,
           "cycleDps": true,
@@ -17870,8 +17871,8 @@
           "recovery": "INCREASE_WITH_TIME",
           "charges": 1,
           "rawDuration": -1,
-          "normalFrames": 48,
-          "skillFrames": 9,
+          "normalFrames": 32,
+          "skillFrames": 6,
           "skillDps": true,
           "cycleDps": true,
           "status": "estimate",
@@ -17907,8 +17908,8 @@
           "recovery": "INCREASE_WITH_TIME",
           "charges": 1,
           "rawDuration": -1,
-          "normalFrames": 48,
-          "skillFrames": 9,
+          "normalFrames": 32,
+          "skillFrames": 6,
           "skillDps": true,
           "cycleDps": true,
           "status": "estimate",
@@ -17952,8 +17953,8 @@
           "recovery": "INCREASE_WITH_TIME",
           "charges": 1,
           "rawDuration": 40,
-          "normalFrames": 39,
-          "skillFrames": 39,
+          "normalFrames": 26,
+          "skillFrames": 26,
           "skillDps": true,
           "cycleDps": true,
           "status": "estimate",
@@ -17989,8 +17990,8 @@
           "recovery": "INCREASE_WITH_TIME",
           "charges": 1,
           "rawDuration": 40,
-          "normalFrames": 39,
-          "skillFrames": 35,
+          "normalFrames": 26,
+          "skillFrames": 24,
           "skillDps": true,
           "cycleDps": true,
           "status": "estimate",
@@ -18034,8 +18035,8 @@
           "recovery": "INCREASE_WITH_TIME",
           "charges": 1,
           "rawDuration": 40,
-          "normalFrames": 48,
-          "skillFrames": 48,
+          "normalFrames": 32,
+          "skillFrames": 32,
           "skillDps": true,
           "cycleDps": true,
           "status": "estimate",
@@ -18071,8 +18072,8 @@
           "recovery": "INCREASE_WITH_TIME",
           "charges": 1,
           "rawDuration": 40,
-          "normalFrames": 48,
-          "skillFrames": 48,
+          "normalFrames": 32,
+          "skillFrames": 32,
           "skillDps": true,
           "cycleDps": true,
           "status": "estimate",
@@ -18118,8 +18119,8 @@
           "recovery": "INCREASE_WITH_TIME",
           "charges": 1,
           "rawDuration": 21,
-          "normalFrames": 69,
-          "skillFrames": 104,
+          "normalFrames": 46,
+          "skillFrames": 69,
           "skillDps": true,
           "cycleDps": true,
           "status": "estimate",
@@ -18154,8 +18155,8 @@
           "recovery": "INCREASE_WITH_TIME",
           "charges": 1,
           "rawDuration": 22,
-          "normalFrames": 69,
-          "skillFrames": 104,
+          "normalFrames": 46,
+          "skillFrames": 69,
           "skillDps": true,
           "cycleDps": true,
           "status": "estimate",
@@ -18198,8 +18199,8 @@
           "recovery": 8,
           "charges": 0,
           "rawDuration": -1,
-          "normalFrames": 36,
-          "skillFrames": 22,
+          "normalFrames": 24,
+          "skillFrames": 15,
           "skillDps": true,
           "cycleDps": true,
           "status": "estimate",
@@ -18233,8 +18234,8 @@
           "recovery": 8,
           "charges": 0,
           "rawDuration": -1,
-          "normalFrames": 36,
-          "skillFrames": 21,
+          "normalFrames": 24,
+          "skillFrames": 14,
           "skillDps": true,
           "cycleDps": true,
           "status": "estimate",
@@ -18276,8 +18277,8 @@
           "recovery": "INCREASE_WITH_TIME",
           "charges": 1,
           "rawDuration": 14,
-          "normalFrames": 48,
-          "skillFrames": 48,
+          "normalFrames": 32,
+          "skillFrames": 32,
           "skillDps": true,
           "cycleDps": true,
           "status": "verified",
@@ -18312,8 +18313,8 @@
           "recovery": "INCREASE_WITH_TIME",
           "charges": 1,
           "rawDuration": 18,
-          "normalFrames": 46,
-          "skillFrames": 46,
+          "normalFrames": 31,
+          "skillFrames": 31,
           "skillDps": true,
           "cycleDps": true,
           "status": "verified",
@@ -18356,8 +18357,8 @@
           "recovery": "INCREASE_WITH_TIME",
           "charges": 1,
           "rawDuration": 10,
-          "normalFrames": 32,
-          "skillFrames": 12,
+          "normalFrames": 21,
+          "skillFrames": 8,
           "skillDps": true,
           "cycleDps": true,
           "status": "estimate",
@@ -18392,8 +18393,8 @@
           "recovery": "INCREASE_WITH_TIME",
           "charges": 1,
           "rawDuration": 10,
-          "normalFrames": 32,
-          "skillFrames": 12,
+          "normalFrames": 21,
+          "skillFrames": 8,
           "skillDps": true,
           "cycleDps": true,
           "status": "estimate",
@@ -18436,8 +18437,8 @@
           "recovery": "INCREASE_WITH_TIME",
           "charges": 1,
           "rawDuration": 11,
-          "normalFrames": 36,
-          "skillFrames": 36,
+          "normalFrames": 24,
+          "skillFrames": 24,
           "skillDps": true,
           "cycleDps": true,
           "status": "estimate",
@@ -18473,8 +18474,8 @@
           "recovery": "INCREASE_WITH_TIME",
           "charges": 1,
           "rawDuration": 12,
-          "normalFrames": 36,
-          "skillFrames": 36,
+          "normalFrames": 24,
+          "skillFrames": 24,
           "skillDps": true,
           "cycleDps": true,
           "status": "estimate",
@@ -18518,7 +18519,7 @@
           "recovery": "INCREASE_WITH_TIME",
           "charges": 2,
           "rawDuration": -1,
-          "normalFrames": 48,
+          "normalFrames": 32,
           "skillFrames": null,
           "skillDps": false,
           "cycleDps": true,
@@ -18554,7 +18555,7 @@
           "recovery": "INCREASE_WITH_TIME",
           "charges": 2,
           "rawDuration": -1,
-          "normalFrames": 48,
+          "normalFrames": 32,
           "skillFrames": null,
           "skillDps": false,
           "cycleDps": true,
@@ -18599,8 +18600,8 @@
           "recovery": "INCREASE_WITH_TIME",
           "charges": 1,
           "rawDuration": 28,
-          "normalFrames": 81,
-          "skillFrames": 46,
+          "normalFrames": 54,
+          "skillFrames": 31,
           "skillDps": true,
           "cycleDps": true,
           "status": "estimate",
@@ -18637,8 +18638,8 @@
           "recovery": "INCREASE_WITH_TIME",
           "charges": 1,
           "rawDuration": 31,
-          "normalFrames": 77,
-          "skillFrames": 42,
+          "normalFrames": 51,
+          "skillFrames": 28,
           "skillDps": true,
           "cycleDps": true,
           "status": "estimate",
@@ -18682,8 +18683,8 @@
           "recovery": "INCREASE_WITH_TIME",
           "charges": 1,
           "rawDuration": 16,
-          "normalFrames": 48,
-          "skillFrames": 48,
+          "normalFrames": 32,
+          "skillFrames": 32,
           "skillDps": true,
           "cycleDps": true,
           "status": "estimate",
@@ -18719,8 +18720,8 @@
           "recovery": "INCREASE_WITH_TIME",
           "charges": 1,
           "rawDuration": 16,
-          "normalFrames": 48,
-          "skillFrames": 48,
+          "normalFrames": 32,
+          "skillFrames": 32,
           "skillDps": true,
           "cycleDps": true,
           "status": "estimate",
@@ -18764,8 +18765,8 @@
           "recovery": "INCREASE_WITH_TIME",
           "charges": 1,
           "rawDuration": 70,
-          "normalFrames": 75,
-          "skillFrames": 75,
+          "normalFrames": 50,
+          "skillFrames": 50,
           "skillDps": true,
           "cycleDps": true,
           "status": "estimate",
@@ -18801,8 +18802,8 @@
           "recovery": "INCREASE_WITH_TIME",
           "charges": 1,
           "rawDuration": 70,
-          "normalFrames": 75,
-          "skillFrames": 75,
+          "normalFrames": 50,
+          "skillFrames": 50,
           "skillDps": true,
           "cycleDps": true,
           "status": "estimate",
@@ -18847,8 +18848,8 @@
           "recovery": "INCREASE_WITH_TIME",
           "charges": 1,
           "rawDuration": 14,
-          "normalFrames": 53,
-          "skillFrames": 53,
+          "normalFrames": 36,
+          "skillFrames": 36,
           "skillDps": true,
           "cycleDps": true,
           "status": "verified",
@@ -18885,8 +18886,8 @@
           "recovery": "INCREASE_WITH_TIME",
           "charges": 1,
           "rawDuration": 18,
-          "normalFrames": 53,
-          "skillFrames": 53,
+          "normalFrames": 36,
+          "skillFrames": 36,
           "skillDps": true,
           "cycleDps": true,
           "status": "verified",
@@ -18930,8 +18931,8 @@
           "recovery": "INCREASE_WHEN_ATTACK",
           "charges": 1,
           "rawDuration": 0,
-          "normalFrames": 33,
-          "skillFrames": 33,
+          "normalFrames": 22,
+          "skillFrames": 22,
           "skillDps": true,
           "cycleDps": true,
           "status": "estimate",
@@ -18966,8 +18967,8 @@
           "recovery": "INCREASE_WHEN_ATTACK",
           "charges": 1,
           "rawDuration": 0,
-          "normalFrames": 33,
-          "skillFrames": 33,
+          "normalFrames": 22,
+          "skillFrames": 22,
           "skillDps": true,
           "cycleDps": true,
           "status": "estimate",
@@ -19011,8 +19012,8 @@
           "recovery": "INCREASE_WITH_TIME",
           "charges": 1,
           "rawDuration": 15,
-          "normalFrames": 38,
-          "skillFrames": 53,
+          "normalFrames": 25,
+          "skillFrames": 35,
           "skillDps": true,
           "cycleDps": true,
           "status": "verified",
@@ -19048,8 +19049,8 @@
           "recovery": "INCREASE_WITH_TIME",
           "charges": 1,
           "rawDuration": 15,
-          "normalFrames": 38,
-          "skillFrames": 53,
+          "normalFrames": 25,
+          "skillFrames": 35,
           "skillDps": true,
           "cycleDps": true,
           "status": "verified",
@@ -19092,8 +19093,8 @@
           "recovery": "INCREASE_WITH_TIME",
           "charges": 1,
           "rawDuration": 25,
-          "normalFrames": 45,
-          "skillFrames": 45,
+          "normalFrames": 30,
+          "skillFrames": 30,
           "skillDps": true,
           "cycleDps": true,
           "status": "estimate",
@@ -19128,8 +19129,8 @@
           "recovery": "INCREASE_WITH_TIME",
           "charges": 1,
           "rawDuration": 25,
-          "normalFrames": 45,
-          "skillFrames": 45,
+          "normalFrames": 30,
+          "skillFrames": 30,
           "skillDps": true,
           "cycleDps": true,
           "status": "estimate",
@@ -19172,8 +19173,8 @@
           "recovery": "INCREASE_WITH_TIME",
           "charges": 1,
           "rawDuration": 17,
-          "normalFrames": 87,
-          "skillFrames": 67,
+          "normalFrames": 58,
+          "skillFrames": 45,
           "skillDps": true,
           "cycleDps": true,
           "status": "estimate",
@@ -19208,8 +19209,8 @@
           "recovery": "INCREASE_WITH_TIME",
           "charges": 1,
           "rawDuration": 18,
-          "normalFrames": 87,
-          "skillFrames": 62,
+          "normalFrames": 58,
+          "skillFrames": 41,
           "skillDps": true,
           "cycleDps": true,
           "status": "estimate",
@@ -19255,7 +19256,7 @@
               "status": "estimate",
               "skillDps": true,
               "cycleDps": true,
-              "timing": 36,
+              "timing": 24,
               "requiresMeasuredWindow": false
             },
             {
@@ -19264,7 +19265,7 @@
               "status": "estimate",
               "skillDps": true,
               "cycleDps": true,
-              "timing": 18,
+              "timing": 12,
               "requiresMeasuredWindow": false
             },
             {
@@ -19273,7 +19274,7 @@
               "status": "estimate",
               "skillDps": true,
               "cycleDps": false,
-              "timing": 36,
+              "timing": 24,
               "requiresMeasuredWindow": false
             }
           ]
@@ -19304,7 +19305,7 @@
               "status": "estimate",
               "skillDps": true,
               "cycleDps": true,
-              "timing": 36,
+              "timing": 24,
               "requiresMeasuredWindow": false
             },
             {
@@ -19313,7 +19314,7 @@
               "status": "estimate",
               "skillDps": true,
               "cycleDps": true,
-              "timing": 18,
+              "timing": 12,
               "requiresMeasuredWindow": false
             },
             {
@@ -19322,7 +19323,116 @@
               "status": "estimate",
               "skillDps": true,
               "cycleDps": false,
-              "timing": 36,
+              "timing": 24,
+              "requiresMeasuredWindow": false
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "char_4116_blkkgt",
+      "name": "锏",
+      "tier": 6,
+      "candidate": false,
+      "source": "https://prts.wiki/w/%E9%94%8F",
+      "states": {
+        "initial": {
+          "phase": 2,
+          "level": 1,
+          "skillLevel": 4,
+          "panel": {
+            "atk": 495,
+            "hp": 2168,
+            "def": 274,
+            "res": 0,
+            "interval": 1.3,
+            "aspd": 100,
+            "sp": 1,
+            "block": 2
+          },
+          "module": "uniequip_002_blkkgt",
+          "moduleLevel": 0,
+          "traits": [
+            "garrison_238_a",
+            "garrison_240_a"
+          ],
+          "skills": [
+            {
+              "id": "skchr_blkkgt_1",
+              "name": "纯粹的武力",
+              "status": "verified",
+              "skillDps": true,
+              "cycleDps": true,
+              "timing": 26,
+              "requiresMeasuredWindow": false
+            },
+            {
+              "id": "skchr_blkkgt_2",
+              "name": "无声的嘲笑",
+              "status": "estimate",
+              "skillDps": false,
+              "cycleDps": true,
+              "timing": 26,
+              "requiresMeasuredWindow": true
+            },
+            {
+              "id": "skchr_blkkgt_3",
+              "name": "归于宁静",
+              "status": "estimate",
+              "skillDps": true,
+              "cycleDps": true,
+              "timing": 6,
+              "requiresMeasuredWindow": false
+            }
+          ]
+        },
+        "elite": {
+          "phase": 2,
+          "level": 60,
+          "skillLevel": 7,
+          "panel": {
+            "atk": 588,
+            "hp": 2647,
+            "def": 317,
+            "res": 0,
+            "interval": 1.3,
+            "aspd": 100,
+            "sp": 1,
+            "block": 2
+          },
+          "module": "uniequip_002_blkkgt",
+          "moduleLevel": 3,
+          "traits": [
+            "garrison_238_b",
+            "garrison_240_b"
+          ],
+          "skills": [
+            {
+              "id": "skchr_blkkgt_1",
+              "name": "纯粹的武力",
+              "status": "verified",
+              "skillDps": true,
+              "cycleDps": true,
+              "timing": 26,
+              "requiresMeasuredWindow": false
+            },
+            {
+              "id": "skchr_blkkgt_2",
+              "name": "无声的嘲笑",
+              "status": "estimate",
+              "skillDps": false,
+              "cycleDps": true,
+              "timing": 26,
+              "requiresMeasuredWindow": true
+            },
+            {
+              "id": "skchr_blkkgt_3",
+              "name": "归于宁静",
+              "status": "estimate",
+              "skillDps": true,
+              "cycleDps": true,
+              "timing": 6,
               "requiresMeasuredWindow": false
             }
           ]
@@ -19360,7 +19470,7 @@
               "status": "estimate",
               "skillDps": true,
               "cycleDps": true,
-              "timing": 27,
+              "timing": 18,
               "requiresMeasuredWindow": false
             },
             {
@@ -19369,7 +19479,7 @@
               "status": "estimate",
               "skillDps": true,
               "cycleDps": true,
-              "timing": 27,
+              "timing": 18,
               "requiresMeasuredWindow": false
             },
             {
@@ -19378,7 +19488,7 @@
               "status": "estimate",
               "skillDps": true,
               "cycleDps": true,
-              "timing": 24,
+              "timing": 16,
               "requiresMeasuredWindow": false
             }
           ]
@@ -19407,7 +19517,7 @@
               "status": "estimate",
               "skillDps": true,
               "cycleDps": true,
-              "timing": 27,
+              "timing": 18,
               "requiresMeasuredWindow": false
             },
             {
@@ -19416,7 +19526,7 @@
               "status": "estimate",
               "skillDps": true,
               "cycleDps": true,
-              "timing": 27,
+              "timing": 18,
               "requiresMeasuredWindow": false
             },
             {
@@ -19425,7 +19535,7 @@
               "status": "estimate",
               "skillDps": true,
               "cycleDps": true,
-              "timing": 23,
+              "timing": 15,
               "requiresMeasuredWindow": false
             }
           ]
@@ -19463,7 +19573,7 @@
               "status": "estimate",
               "skillDps": true,
               "cycleDps": true,
-              "timing": 27,
+              "timing": 18,
               "requiresMeasuredWindow": false
             },
             {
@@ -19472,7 +19582,7 @@
               "status": "estimate",
               "skillDps": true,
               "cycleDps": true,
-              "timing": 27,
+              "timing": 18,
               "requiresMeasuredWindow": false
             },
             {
@@ -19481,7 +19591,7 @@
               "status": "estimate",
               "skillDps": true,
               "cycleDps": true,
-              "timing": 24,
+              "timing": 16,
               "requiresMeasuredWindow": false
             }
           ]
@@ -19510,7 +19620,7 @@
               "status": "estimate",
               "skillDps": true,
               "cycleDps": true,
-              "timing": 27,
+              "timing": 18,
               "requiresMeasuredWindow": false
             },
             {
@@ -19519,7 +19629,7 @@
               "status": "estimate",
               "skillDps": true,
               "cycleDps": true,
-              "timing": 27,
+              "timing": 18,
               "requiresMeasuredWindow": false
             },
             {
@@ -19528,7 +19638,7 @@
               "status": "estimate",
               "skillDps": true,
               "cycleDps": true,
-              "timing": 23,
+              "timing": 15,
               "requiresMeasuredWindow": false
             }
           ]
@@ -19566,7 +19676,7 @@
               "status": "estimate",
               "skillDps": false,
               "cycleDps": true,
-              "timing": 48,
+              "timing": 32,
               "requiresMeasuredWindow": true
             },
             {
@@ -19575,7 +19685,7 @@
               "status": "estimate",
               "skillDps": true,
               "cycleDps": true,
-              "timing": 31,
+              "timing": 20,
               "requiresMeasuredWindow": false
             },
             {
@@ -19584,7 +19694,7 @@
               "status": "estimate",
               "skillDps": true,
               "cycleDps": true,
-              "timing": 48,
+              "timing": 32,
               "requiresMeasuredWindow": false
             }
           ]
@@ -19613,7 +19723,7 @@
               "status": "estimate",
               "skillDps": false,
               "cycleDps": true,
-              "timing": 48,
+              "timing": 32,
               "requiresMeasuredWindow": true
             },
             {
@@ -19622,7 +19732,7 @@
               "status": "estimate",
               "skillDps": true,
               "cycleDps": true,
-              "timing": 29,
+              "timing": 19,
               "requiresMeasuredWindow": false
             },
             {
@@ -19631,7 +19741,7 @@
               "status": "estimate",
               "skillDps": true,
               "cycleDps": true,
-              "timing": 48,
+              "timing": 32,
               "requiresMeasuredWindow": false
             }
           ]
@@ -19669,7 +19779,7 @@
               "status": "estimate",
               "skillDps": false,
               "cycleDps": true,
-              "timing": 48,
+              "timing": 32,
               "requiresMeasuredWindow": true
             },
             {
@@ -19678,7 +19788,7 @@
               "status": "estimate",
               "skillDps": true,
               "cycleDps": true,
-              "timing": 31,
+              "timing": 20,
               "requiresMeasuredWindow": false
             },
             {
@@ -19687,7 +19797,7 @@
               "status": "estimate",
               "skillDps": true,
               "cycleDps": true,
-              "timing": 48,
+              "timing": 32,
               "requiresMeasuredWindow": false
             }
           ]
@@ -19716,7 +19826,7 @@
               "status": "estimate",
               "skillDps": false,
               "cycleDps": true,
-              "timing": 48,
+              "timing": 32,
               "requiresMeasuredWindow": true
             },
             {
@@ -19725,7 +19835,7 @@
               "status": "estimate",
               "skillDps": true,
               "cycleDps": true,
-              "timing": 29,
+              "timing": 19,
               "requiresMeasuredWindow": false
             },
             {
@@ -19734,7 +19844,7 @@
               "status": "estimate",
               "skillDps": true,
               "cycleDps": true,
-              "timing": 48,
+              "timing": 32,
               "requiresMeasuredWindow": false
             }
           ]
@@ -19772,7 +19882,7 @@
               "status": "estimate",
               "skillDps": true,
               "cycleDps": true,
-              "timing": 39,
+              "timing": 26,
               "requiresMeasuredWindow": false
             },
             {
@@ -19781,7 +19891,7 @@
               "status": "estimate",
               "skillDps": true,
               "cycleDps": true,
-              "timing": 18,
+              "timing": 12,
               "requiresMeasuredWindow": false
             },
             {
@@ -19790,7 +19900,7 @@
               "status": "estimate",
               "skillDps": true,
               "cycleDps": true,
-              "timing": 39,
+              "timing": 26,
               "requiresMeasuredWindow": false
             }
           ]
@@ -19819,7 +19929,7 @@
               "status": "estimate",
               "skillDps": true,
               "cycleDps": true,
-              "timing": 39,
+              "timing": 26,
               "requiresMeasuredWindow": false
             },
             {
@@ -19828,7 +19938,7 @@
               "status": "estimate",
               "skillDps": true,
               "cycleDps": true,
-              "timing": 18,
+              "timing": 12,
               "requiresMeasuredWindow": false
             },
             {
@@ -19837,7 +19947,7 @@
               "status": "estimate",
               "skillDps": true,
               "cycleDps": true,
-              "timing": 39,
+              "timing": 26,
               "requiresMeasuredWindow": false
             }
           ]
@@ -19875,7 +19985,7 @@
               "status": "estimate",
               "skillDps": true,
               "cycleDps": true,
-              "timing": 39,
+              "timing": 26,
               "requiresMeasuredWindow": false
             },
             {
@@ -19884,7 +19994,7 @@
               "status": "estimate",
               "skillDps": true,
               "cycleDps": true,
-              "timing": 18,
+              "timing": 12,
               "requiresMeasuredWindow": false
             },
             {
@@ -19893,7 +20003,7 @@
               "status": "estimate",
               "skillDps": true,
               "cycleDps": true,
-              "timing": 39,
+              "timing": 26,
               "requiresMeasuredWindow": false
             }
           ]
@@ -19922,7 +20032,7 @@
               "status": "estimate",
               "skillDps": true,
               "cycleDps": true,
-              "timing": 39,
+              "timing": 26,
               "requiresMeasuredWindow": false
             },
             {
@@ -19931,7 +20041,7 @@
               "status": "estimate",
               "skillDps": true,
               "cycleDps": true,
-              "timing": 18,
+              "timing": 12,
               "requiresMeasuredWindow": false
             },
             {
@@ -19940,7 +20050,213 @@
               "status": "estimate",
               "skillDps": true,
               "cycleDps": true,
-              "timing": 39,
+              "timing": 26,
+              "requiresMeasuredWindow": false
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "diy5.char_1015_aglna2",
+      "name": "予愿安洁莉娜",
+      "tier": 5,
+      "candidate": true,
+      "source": "https://prts.wiki/w/%E4%BA%88%E6%84%BF%E5%AE%89%E6%B4%81%E8%8E%89%E5%A8%9C",
+      "states": {
+        "initial": {
+          "phase": 2,
+          "level": 1,
+          "skillLevel": 4,
+          "panel": {
+            "atk": 628,
+            "hp": 1884,
+            "def": 410,
+            "res": 0,
+            "interval": 1.5,
+            "aspd": 100,
+            "sp": 1,
+            "block": 2
+          },
+          "module": null,
+          "moduleLevel": 0,
+          "traits": [],
+          "skills": [
+            {
+              "id": "skchr_aglna2_1",
+              "name": "极速送达",
+              "status": "estimate",
+              "skillDps": true,
+              "cycleDps": true,
+              "timing": 30,
+              "requiresMeasuredWindow": false
+            },
+            {
+              "id": "skchr_aglna2_2",
+              "name": "重力自定义",
+              "status": "estimate",
+              "skillDps": true,
+              "cycleDps": true,
+              "timing": 18,
+              "requiresMeasuredWindow": false
+            },
+            {
+              "id": "skchr_aglna2_3",
+              "name": "酸橙的心事",
+              "status": "estimate",
+              "skillDps": true,
+              "cycleDps": true,
+              "timing": 30,
+              "requiresMeasuredWindow": false
+            }
+          ]
+        },
+        "elite": {
+          "phase": 2,
+          "level": 60,
+          "skillLevel": 7,
+          "panel": {
+            "atk": 739,
+            "hp": 2216,
+            "def": 483,
+            "res": 0,
+            "interval": 1.5,
+            "aspd": 100,
+            "sp": 1,
+            "block": 2
+          },
+          "module": null,
+          "moduleLevel": 1,
+          "traits": [],
+          "skills": [
+            {
+              "id": "skchr_aglna2_1",
+              "name": "极速送达",
+              "status": "estimate",
+              "skillDps": true,
+              "cycleDps": true,
+              "timing": 30,
+              "requiresMeasuredWindow": false
+            },
+            {
+              "id": "skchr_aglna2_2",
+              "name": "重力自定义",
+              "status": "estimate",
+              "skillDps": true,
+              "cycleDps": true,
+              "timing": 14,
+              "requiresMeasuredWindow": false
+            },
+            {
+              "id": "skchr_aglna2_3",
+              "name": "酸橙的心事",
+              "status": "estimate",
+              "skillDps": true,
+              "cycleDps": true,
+              "timing": 30,
+              "requiresMeasuredWindow": false
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "diy6.char_1015_aglna2",
+      "name": "予愿安洁莉娜",
+      "tier": 6,
+      "candidate": true,
+      "source": "https://prts.wiki/w/%E4%BA%88%E6%84%BF%E5%AE%89%E6%B4%81%E8%8E%89%E5%A8%9C",
+      "states": {
+        "initial": {
+          "phase": 2,
+          "level": 1,
+          "skillLevel": 4,
+          "panel": {
+            "atk": 628,
+            "hp": 1884,
+            "def": 410,
+            "res": 0,
+            "interval": 1.5,
+            "aspd": 100,
+            "sp": 1,
+            "block": 2
+          },
+          "module": null,
+          "moduleLevel": 0,
+          "traits": [],
+          "skills": [
+            {
+              "id": "skchr_aglna2_1",
+              "name": "极速送达",
+              "status": "estimate",
+              "skillDps": true,
+              "cycleDps": true,
+              "timing": 30,
+              "requiresMeasuredWindow": false
+            },
+            {
+              "id": "skchr_aglna2_2",
+              "name": "重力自定义",
+              "status": "estimate",
+              "skillDps": true,
+              "cycleDps": true,
+              "timing": 18,
+              "requiresMeasuredWindow": false
+            },
+            {
+              "id": "skchr_aglna2_3",
+              "name": "酸橙的心事",
+              "status": "estimate",
+              "skillDps": true,
+              "cycleDps": true,
+              "timing": 30,
+              "requiresMeasuredWindow": false
+            }
+          ]
+        },
+        "elite": {
+          "phase": 2,
+          "level": 60,
+          "skillLevel": 7,
+          "panel": {
+            "atk": 739,
+            "hp": 2216,
+            "def": 483,
+            "res": 0,
+            "interval": 1.5,
+            "aspd": 100,
+            "sp": 1,
+            "block": 2
+          },
+          "module": null,
+          "moduleLevel": 3,
+          "traits": [],
+          "skills": [
+            {
+              "id": "skchr_aglna2_1",
+              "name": "极速送达",
+              "status": "estimate",
+              "skillDps": true,
+              "cycleDps": true,
+              "timing": 30,
+              "requiresMeasuredWindow": false
+            },
+            {
+              "id": "skchr_aglna2_2",
+              "name": "重力自定义",
+              "status": "estimate",
+              "skillDps": true,
+              "cycleDps": true,
+              "timing": 14,
+              "requiresMeasuredWindow": false
+            },
+            {
+              "id": "skchr_aglna2_3",
+              "name": "酸橙的心事",
+              "status": "estimate",
+              "skillDps": true,
+              "cycleDps": true,
+              "timing": 30,
               "requiresMeasuredWindow": false
             }
           ]
@@ -19978,7 +20294,7 @@
               "status": "estimate",
               "skillDps": true,
               "cycleDps": true,
-              "timing": 48,
+              "timing": 32,
               "requiresMeasuredWindow": false
             },
             {
@@ -19987,7 +20303,7 @@
               "status": "estimate",
               "skillDps": true,
               "cycleDps": true,
-              "timing": 48,
+              "timing": 32,
               "requiresMeasuredWindow": false
             },
             {
@@ -19996,7 +20312,7 @@
               "status": "estimate",
               "skillDps": true,
               "cycleDps": true,
-              "timing": 48,
+              "timing": 32,
               "requiresMeasuredWindow": false
             }
           ]
@@ -20025,7 +20341,7 @@
               "status": "estimate",
               "skillDps": true,
               "cycleDps": true,
-              "timing": 48,
+              "timing": 32,
               "requiresMeasuredWindow": false
             },
             {
@@ -20034,7 +20350,7 @@
               "status": "estimate",
               "skillDps": true,
               "cycleDps": true,
-              "timing": 48,
+              "timing": 32,
               "requiresMeasuredWindow": false
             },
             {
@@ -20043,7 +20359,7 @@
               "status": "estimate",
               "skillDps": true,
               "cycleDps": true,
-              "timing": 48,
+              "timing": 32,
               "requiresMeasuredWindow": false
             }
           ]
@@ -20081,7 +20397,7 @@
               "status": "estimate",
               "skillDps": true,
               "cycleDps": true,
-              "timing": 48,
+              "timing": 32,
               "requiresMeasuredWindow": false
             },
             {
@@ -20090,7 +20406,7 @@
               "status": "estimate",
               "skillDps": true,
               "cycleDps": true,
-              "timing": 48,
+              "timing": 32,
               "requiresMeasuredWindow": false
             },
             {
@@ -20099,7 +20415,7 @@
               "status": "estimate",
               "skillDps": true,
               "cycleDps": true,
-              "timing": 48,
+              "timing": 32,
               "requiresMeasuredWindow": false
             }
           ]
@@ -20128,7 +20444,7 @@
               "status": "estimate",
               "skillDps": true,
               "cycleDps": true,
-              "timing": 48,
+              "timing": 32,
               "requiresMeasuredWindow": false
             },
             {
@@ -20137,7 +20453,7 @@
               "status": "estimate",
               "skillDps": true,
               "cycleDps": true,
-              "timing": 48,
+              "timing": 32,
               "requiresMeasuredWindow": false
             },
             {
@@ -20146,7 +20462,7 @@
               "status": "estimate",
               "skillDps": true,
               "cycleDps": true,
-              "timing": 48,
+              "timing": 32,
               "requiresMeasuredWindow": false
             }
           ]
@@ -20184,7 +20500,7 @@
               "status": "estimate",
               "skillDps": true,
               "cycleDps": true,
-              "timing": 23,
+              "timing": 16,
               "requiresMeasuredWindow": false
             },
             {
@@ -20193,7 +20509,7 @@
               "status": "estimate",
               "skillDps": false,
               "cycleDps": true,
-              "timing": 23,
+              "timing": 16,
               "requiresMeasuredWindow": true
             },
             {
@@ -20202,7 +20518,7 @@
               "status": "estimate",
               "skillDps": false,
               "cycleDps": true,
-              "timing": 23,
+              "timing": 16,
               "requiresMeasuredWindow": true
             }
           ]
@@ -20231,7 +20547,7 @@
               "status": "estimate",
               "skillDps": true,
               "cycleDps": true,
-              "timing": 23,
+              "timing": 16,
               "requiresMeasuredWindow": false
             },
             {
@@ -20240,7 +20556,7 @@
               "status": "estimate",
               "skillDps": false,
               "cycleDps": true,
-              "timing": 23,
+              "timing": 16,
               "requiresMeasuredWindow": true
             },
             {
@@ -20249,7 +20565,7 @@
               "status": "estimate",
               "skillDps": false,
               "cycleDps": true,
-              "timing": 23,
+              "timing": 16,
               "requiresMeasuredWindow": true
             }
           ]
@@ -20287,7 +20603,7 @@
               "status": "estimate",
               "skillDps": true,
               "cycleDps": true,
-              "timing": 23,
+              "timing": 16,
               "requiresMeasuredWindow": false
             },
             {
@@ -20296,7 +20612,7 @@
               "status": "estimate",
               "skillDps": false,
               "cycleDps": true,
-              "timing": 23,
+              "timing": 16,
               "requiresMeasuredWindow": true
             },
             {
@@ -20305,7 +20621,7 @@
               "status": "estimate",
               "skillDps": false,
               "cycleDps": true,
-              "timing": 23,
+              "timing": 16,
               "requiresMeasuredWindow": true
             }
           ]
@@ -20334,7 +20650,7 @@
               "status": "estimate",
               "skillDps": true,
               "cycleDps": true,
-              "timing": 23,
+              "timing": 16,
               "requiresMeasuredWindow": false
             },
             {
@@ -20343,7 +20659,7 @@
               "status": "estimate",
               "skillDps": false,
               "cycleDps": true,
-              "timing": 23,
+              "timing": 16,
               "requiresMeasuredWindow": true
             },
             {
@@ -20352,7 +20668,7 @@
               "status": "estimate",
               "skillDps": false,
               "cycleDps": true,
-              "timing": 23,
+              "timing": 16,
               "requiresMeasuredWindow": true
             }
           ]
@@ -20390,7 +20706,7 @@
               "status": "estimate",
               "skillDps": false,
               "cycleDps": true,
-              "timing": 35,
+              "timing": 23,
               "requiresMeasuredWindow": true
             },
             {
@@ -20399,7 +20715,7 @@
               "status": "estimate",
               "skillDps": true,
               "cycleDps": true,
-              "timing": 35,
+              "timing": 23,
               "requiresMeasuredWindow": false
             },
             {
@@ -20408,7 +20724,7 @@
               "status": "estimate",
               "skillDps": true,
               "cycleDps": true,
-              "timing": 35,
+              "timing": 23,
               "requiresMeasuredWindow": false
             }
           ]
@@ -20437,7 +20753,7 @@
               "status": "estimate",
               "skillDps": false,
               "cycleDps": true,
-              "timing": 35,
+              "timing": 23,
               "requiresMeasuredWindow": true
             },
             {
@@ -20446,7 +20762,7 @@
               "status": "estimate",
               "skillDps": true,
               "cycleDps": true,
-              "timing": 35,
+              "timing": 23,
               "requiresMeasuredWindow": false
             },
             {
@@ -20455,7 +20771,7 @@
               "status": "estimate",
               "skillDps": true,
               "cycleDps": true,
-              "timing": 35,
+              "timing": 23,
               "requiresMeasuredWindow": false
             }
           ]
@@ -20493,7 +20809,7 @@
               "status": "estimate",
               "skillDps": false,
               "cycleDps": true,
-              "timing": 35,
+              "timing": 23,
               "requiresMeasuredWindow": true
             },
             {
@@ -20502,7 +20818,7 @@
               "status": "estimate",
               "skillDps": true,
               "cycleDps": true,
-              "timing": 35,
+              "timing": 23,
               "requiresMeasuredWindow": false
             },
             {
@@ -20511,7 +20827,7 @@
               "status": "estimate",
               "skillDps": true,
               "cycleDps": true,
-              "timing": 35,
+              "timing": 23,
               "requiresMeasuredWindow": false
             }
           ]
@@ -20540,7 +20856,7 @@
               "status": "estimate",
               "skillDps": false,
               "cycleDps": true,
-              "timing": 35,
+              "timing": 23,
               "requiresMeasuredWindow": true
             },
             {
@@ -20549,7 +20865,7 @@
               "status": "estimate",
               "skillDps": true,
               "cycleDps": true,
-              "timing": 35,
+              "timing": 23,
               "requiresMeasuredWindow": false
             },
             {
@@ -20558,7 +20874,213 @@
               "status": "estimate",
               "skillDps": true,
               "cycleDps": true,
-              "timing": 35,
+              "timing": 23,
+              "requiresMeasuredWindow": false
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "diy5.char_1043_leizi2",
+      "name": "司霆惊蛰",
+      "tier": 5,
+      "candidate": true,
+      "source": "https://prts.wiki/w/%E5%8F%B8%E9%9C%86%E6%83%8A%E8%9B%B0",
+      "states": {
+        "initial": {
+          "phase": 2,
+          "level": 1,
+          "skillLevel": 4,
+          "panel": {
+            "atk": 306,
+            "hp": 3206,
+            "def": 417,
+            "res": 15,
+            "interval": 1.2,
+            "aspd": 100,
+            "sp": 1,
+            "block": 3
+          },
+          "module": null,
+          "moduleLevel": 0,
+          "traits": [],
+          "skills": [
+            {
+              "id": "skchr_leizi2_1",
+              "name": "浩气长存",
+              "status": "estimate",
+              "skillDps": true,
+              "cycleDps": true,
+              "timing": 24,
+              "requiresMeasuredWindow": false
+            },
+            {
+              "id": "skchr_leizi2_2",
+              "name": "正霆摄威",
+              "status": "estimate",
+              "skillDps": true,
+              "cycleDps": true,
+              "timing": 24,
+              "requiresMeasuredWindow": false
+            },
+            {
+              "id": "skchr_leizi2_3",
+              "name": "天地通明",
+              "status": "estimate",
+              "skillDps": true,
+              "cycleDps": true,
+              "timing": 58,
+              "requiresMeasuredWindow": false
+            }
+          ]
+        },
+        "elite": {
+          "phase": 2,
+          "level": 60,
+          "skillLevel": 7,
+          "panel": {
+            "atk": 342,
+            "hp": 3642,
+            "def": 466,
+            "res": 15,
+            "interval": 1.2,
+            "aspd": 100,
+            "sp": 1,
+            "block": 3
+          },
+          "module": null,
+          "moduleLevel": 1,
+          "traits": [],
+          "skills": [
+            {
+              "id": "skchr_leizi2_1",
+              "name": "浩气长存",
+              "status": "estimate",
+              "skillDps": true,
+              "cycleDps": true,
+              "timing": 24,
+              "requiresMeasuredWindow": false
+            },
+            {
+              "id": "skchr_leizi2_2",
+              "name": "正霆摄威",
+              "status": "estimate",
+              "skillDps": true,
+              "cycleDps": true,
+              "timing": 24,
+              "requiresMeasuredWindow": false
+            },
+            {
+              "id": "skchr_leizi2_3",
+              "name": "天地通明",
+              "status": "estimate",
+              "skillDps": true,
+              "cycleDps": true,
+              "timing": 58,
+              "requiresMeasuredWindow": false
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "diy6.char_1043_leizi2",
+      "name": "司霆惊蛰",
+      "tier": 6,
+      "candidate": true,
+      "source": "https://prts.wiki/w/%E5%8F%B8%E9%9C%86%E6%83%8A%E8%9B%B0",
+      "states": {
+        "initial": {
+          "phase": 2,
+          "level": 1,
+          "skillLevel": 4,
+          "panel": {
+            "atk": 306,
+            "hp": 3206,
+            "def": 417,
+            "res": 15,
+            "interval": 1.2,
+            "aspd": 100,
+            "sp": 1,
+            "block": 3
+          },
+          "module": null,
+          "moduleLevel": 0,
+          "traits": [],
+          "skills": [
+            {
+              "id": "skchr_leizi2_1",
+              "name": "浩气长存",
+              "status": "estimate",
+              "skillDps": true,
+              "cycleDps": true,
+              "timing": 24,
+              "requiresMeasuredWindow": false
+            },
+            {
+              "id": "skchr_leizi2_2",
+              "name": "正霆摄威",
+              "status": "estimate",
+              "skillDps": true,
+              "cycleDps": true,
+              "timing": 24,
+              "requiresMeasuredWindow": false
+            },
+            {
+              "id": "skchr_leizi2_3",
+              "name": "天地通明",
+              "status": "estimate",
+              "skillDps": true,
+              "cycleDps": true,
+              "timing": 58,
+              "requiresMeasuredWindow": false
+            }
+          ]
+        },
+        "elite": {
+          "phase": 2,
+          "level": 60,
+          "skillLevel": 7,
+          "panel": {
+            "atk": 342,
+            "hp": 3642,
+            "def": 466,
+            "res": 15,
+            "interval": 1.2,
+            "aspd": 100,
+            "sp": 1,
+            "block": 3
+          },
+          "module": null,
+          "moduleLevel": 3,
+          "traits": [],
+          "skills": [
+            {
+              "id": "skchr_leizi2_1",
+              "name": "浩气长存",
+              "status": "estimate",
+              "skillDps": true,
+              "cycleDps": true,
+              "timing": 24,
+              "requiresMeasuredWindow": false
+            },
+            {
+              "id": "skchr_leizi2_2",
+              "name": "正霆摄威",
+              "status": "estimate",
+              "skillDps": true,
+              "cycleDps": true,
+              "timing": 24,
+              "requiresMeasuredWindow": false
+            },
+            {
+              "id": "skchr_leizi2_3",
+              "name": "天地通明",
+              "status": "estimate",
+              "skillDps": true,
+              "cycleDps": true,
+              "timing": 58,
               "requiresMeasuredWindow": false
             }
           ]

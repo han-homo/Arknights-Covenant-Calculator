@@ -15,7 +15,7 @@ export function splashGeometry(a, count, code) {
   const parsed = parsePoints(a.splashPositions);
   const positions = parsed?.length === count ? parsed : null;
   const cluster = a.splashLayout === "cluster" ||
-    a.splashLayout === "default" && (code === "wisdel" || a.morphCluster);
+    a.splashLayout === "default" && (["wisdel", "leizi2"].includes(code) || a.morphCluster);
   return { positions, cluster, invalid: !!a.splashPositions.trim() && !positions, collision: a.splashCollision };
 }
 
@@ -42,7 +42,7 @@ function wisdelRadius(frame) {
 export function splashKind(frame, options = {}) {
   if (options.nonAttack) return null;
   if (frame.ctx.profile.code === "wisdel") return frame.model.extraShocks ? null : "wisdel";
-  return frame.model.splash ? "morphis" : null;
+  return frame.model.splash ? "morphis" : frame.model.leiziCurrent ? "leizi" : null;
 }
 
 export function buildSplashVolley(frame, info, targets, { random, options } = {}) {
@@ -63,7 +63,7 @@ export function buildSplashVolley(frame, info, targets, { random, options } = {}
   const chance = model.shadowProb ?? talent["attack@prob"] ?? 0;
   const base = info.packet;
   const mainFactor = talent["attack@main_atk_scale"] ?? 1;
-  const radius = kind === "wisdel" ? wisdelRadius(frame) : MORPHIS_RADIUS;
+  const radius = kind === "wisdel" ? wisdelRadius(frame) : model.leiziCurrent?.radius ?? MORPHIS_RADIUS;
   const collision = kind === "wisdel" ? ctx.splashGeometry.collision : 0;
   const baseScale = overloaded ? model.overloadScale * frame.fx.atkMultiplier : base.scale;
   const blast = chance > 0 && kind === "wisdel" ? {
@@ -83,6 +83,10 @@ export function buildSplashVolley(frame, info, targets, { random, options } = {}
     for (const center of possible) {
       for (const target of hitsets.get(center)) {
         const main = center === target;
+        if (kind === "leizi") {
+          receivers.get(target).push({ ...base, splashStep: shot, splashMain: main });
+          continue;
+        }
         if (kind === "morphis") {
           receivers.get(target).push(main ? { ...base, splashStep: shot, splashMain: true } : {
             ...base, scale: model.splash * frame.fx.atkMultiplier,

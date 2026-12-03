@@ -1,4 +1,4 @@
-import { attribute, attackTiming, modifier, damagePacket, normalizeAssumptions, normalizeEnemy, targetDamageEffects, integerInput, numberInput, FORMULAS, TERMS, EVENT, EPSILON, bound } from "./rules.mjs";
+import { attribute, attackTiming, modifier, damagePacket, normalizeAssumptions, normalizeEnemy, targetDamageEffects, integerInput, numberInput, FORMULAS, TERMS, EVENT, EPSILON, bound, secondsToFrames, frameTime } from "./rules.mjs";
 import { associatedBonds, equippedOperator, resolveBonds, SEASON_RECORD, seasonModifiers } from "./season.mjs";
 import { MORPHIS_CODE, MORPHIS_MODULE, morphisEffects } from "./morphis.mjs";
 import { candidateSkill, chongCanLift, chongMarkProbability, specialistEffects, specialistModules, specialistOperators, specialistPackets } from "./specialist-output.mjs";
@@ -6,6 +6,7 @@ import { basicProfile, skillProfile, canModelModule } from "./profiles.mjs";
 import { priorityEffects, priorityModules, priorityPackets } from "./priority.mjs";
 import { expandedModules, expandedOperators, outputEffects } from "./season-output.mjs";
 import { additionalEffects, additionalModules } from "./extended-output.mjs";
+import { regulationOperators, regulationModules, regulationEffects, degenDamageCases } from "./regulation-output.mjs";
 import { splashGeometry, splashKind } from "./splash.mjs";
 import { alliedAmplifiers, amplifierRows, damageWithAmplifiers } from "./support.mjs";
 
@@ -44,10 +45,13 @@ export function prepareCombat(db, config, env) {
   const specialBranch = ["snhunt", "veen", "ebnhlz", "sbell2", "whitw2", "alga"].includes(profile.code);
   if (expandedOperators.has(profile.code) && (op.userImported || specialBranch && !state.branchParams))
     return { error: "缺少专属特性或天赋的可验证数据。可在数据状态恢复内置资料", op };
-  if ((specialistOperators.has(profile.code) || profile.code === MORPHIS_CODE) && op.userImported)
+  if ((specialistOperators.has(profile.code) || profile.code === MORPHIS_CODE || regulationOperators.has(profile.code)) && op.userImported)
     return { error: "该干员的专属机制需要内置赛季资料。可在数据状态恢复内置资料", op };
   const source = !config.skill || config.skill === "default" ? candidateSkill(op, state) ?? stateSkill(state, config.skill) : stateSkill(state, config.skill);
-  const skill = skillProfile(source);
+  const assumptions = normalizeAssumptions(env.assumptions);
+  for (const key of ["deployAt", "enterAt", "snapshot", "seconds"])
+    assumptions[key] = frameTime(assumptions[key], assumptions.fps);
+  const skill = skillProfile(source, assumptions.fps, assumptions, { ...config, skillFrames: integerInput(config.skillFrames, 0, 0, 3600) });
   if (profile.code === "aglina" && source?.index > 0) {
     profile.enabled = false;
     profile.mode = "dormant";
@@ -64,13 +68,12 @@ export function prepareCombat(db, config, env) {
   const enemyRecord = env.enemyId ? db.enemies.find(record => record.id === env.enemyId) : null;
   if (enemy.ordinaryHp === null && enemyRecord?.scope === "season-boss-base")
     enemy.ordinaryHp = enemyRecord.panel.hp ?? 0;
-  const assumptions = normalizeAssumptions(env.assumptions);
   const amplifiers = alliedAmplifiers(db, assumptions, op.charId);
   const geometry = splashGeometry(assumptions, enemy.targets, profile.code);
   const talentRank = integerInput(config.potential, 0, 0, op.potentials.length);
   const talents = state.talents.map((candidates, slot) => {
     const talent = candidates.filter(item => (item.potential ?? 0) <= talentRank).at(-1);
-    const upgrade = (priorityModules.has(armor?.id) || expandedModules.has(armor?.id) || additionalModules.has(armor?.id) || specialistModules.has(armor?.id) || armor?.id === MORPHIS_MODULE) && modulePhase?.effects.filter(item =>
+    const upgrade = (regulationModules.has(armor?.id) || priorityModules.has(armor?.id) || expandedModules.has(armor?.id) || additionalModules.has(armor?.id) || specialistModules.has(armor?.id) || armor?.id === MORPHIS_MODULE) && modulePhase?.effects.filter(item =>
       item.slot === slot && item.name && (item.potential ?? 0) <= talentRank).at(-1);
     return talent && upgrade ? { ...talent, ...upgrade, name: talent.name, params: { ...talent.params, ...upgrade.params,
       ...(armor?.id === "uniequip_003_chyue" && slot === 0 ? {
@@ -134,11 +137,13 @@ export function prepareCombat(db, config, env) {
   if (profile.code === "veen") messages.push("普攻与技能使用固定持续接敌场景的逐帧模拟，弹射假设目标相邻");
   if (profile.code === "ebnhlz" && assumptions.initialEnergy > 0 && skill.trap)
     messages.push("静态首轮采用填写的存能。持续接敌下后续各轮使用零存能，时间轴按实际储存更新");
+  if (profile.code === "aglna2" && enemy.weight == null) messages.push("未提供重量，附伤按较重目标倍率估算");
+  if (profile.code === "leizi2") messages.push("常态输出来自明断落雷。静态值按稳定频率估算，时间轴按地块计数");
   if (profile.code === "blaze2" && assumptions.burnBreakAt >= 0) messages.push("指定的外部灼燃爆发仅在时间轴触发");
   if (measuredFrames.normal || measuredFrames.skill) messages.push("当前配置使用填写的实测攻击循环帧");
   if (profile.code === "archet" && source?.recovery === "INCREASE_WHEN_ATTACK")
     messages.push("静态充能合计攻击回复和兰登战术平均回复，时间轴按天赋实际间隔处理");
-  if (profile.code === "wisdel" || source?.id === "skchr_morphs_3") {
+  if (profile.code === "wisdel" || ["skchr_morphs_3", "skchr_leizi2_3"].includes(source?.id)) {
     if (geometry.invalid) messages.push("站位格式或坐标数量与敌人数不符，已使用所选站位预设");
     if (enemy.targets > 1) messages.push(geometry.positions ? "溅射使用所填固定坐标及索敌顺序" :
       geometry.cluster ? "溅射采用完全聚团预设" : "溅射采用完全散开预设");
@@ -213,7 +218,6 @@ function addTalentModifiers(ctx, fx, model, mod) {
     case "buildr": if (time >= p.interval) talent("hp", "rate", p.max_hp); break;
     case "f12yin": attackCrit(model.critProb ?? p.prob, p.atk_scale); talent("def", "rate", q.def, 1); break;
     case "surtr": fx.pen.res += p.magic_resist_penetrate_fixed ?? 0; break;
-    case "blkkgt": attackCrit(p.prob, p.atk_scale); fx.guaranteedOpCrit = p.atk_scale; fx.pen.defRate += q.def_penetrate ?? 0; break;
     case "gnosis":
       fx.onAttackStatus.push({ kind: "cold", duration: p.cold, prob: 1, perHit: true });
       if (ctx.enemy.status === "cold") fx.frail = Math.max(fx.frail, (p.damage_scale_cold ?? 1) - 1);
@@ -264,9 +268,6 @@ function addModuleEffects(ctx, fx, mod) {
     from("def", "rate", params.def);
   }
   if (id === "uniequip_002_f12yin" && !ctx.assumptions.damageTaken) from("aspd", "add", params.attack_speed);
-  if (id === "uniequip_002_blkkgt" && ctx.skillActive) fx.damageMods.push({
-    value: params.damage_scale, label: ctx.armor.name, url: ctx.armor.source,
-  });
 }
 
 export function combatFrame(prepared, rt, time, skillActive = false, targetEnemy = prepared.enemy) {
@@ -276,7 +277,7 @@ export function combatFrame(prepared, rt, time, skillActive = false, targetEnemy
   if (skillActive && model.second && rt.casts >= 2) model = { ...model, ...model.second };
   if (skillActive && model.repeat && rt.casts >= 2) model = { ...model, ...model.repeat };
   if (model.overloadScale && time - (rt.castAt ?? time) + EPSILON >= model.duration / 2) model.overload = true;
-  if (model.script === "slashes" && rt.slashing) Object.assign(model, { atkRate: 0, stop: true, fixedFrames: 12 });
+  if (model.script === "slashes" && rt.slashing) Object.assign(model, { atkRate: 0, stop: true, fixedFrames: secondsToFrames(0.4, a.fps) });
   const fx = { mods: [], damageMods: [], defMods: [], resMods: [], pen: { def: a.defPen, res: a.resPen,
     defRate: a.defPenRate, resRate: a.resPenRate }, procs: [], dots: [], crit: [], onAttackStatus: [],
     onDamageStatus: [], spCostTerms: [], skillEndSp: [], typeFrail: {}, typeScales: {}, initialSp: a.allyExtraSp,
@@ -305,6 +306,7 @@ export function combatFrame(prepared, rt, time, skillActive = false, targetEnemy
   additionalEffects(ctx, fx, model, mod);
   specialistEffects(ctx, fx, model, mod);
   morphisEffects(ctx, fx, model);
+  regulationEffects(ctx, fx, model, mod);
   addModuleEffects(ctx, fx, mod);
   seasonModifiers(ctx, fx);
   if (skillActive) {
@@ -333,7 +335,7 @@ export function combatFrame(prepared, rt, time, skillActive = false, targetEnemy
     result[key] = attribute(base, [...ctx.rawMods, ...fx.mods].filter(item => item.key === key), ...limits);
   }
   const timing = attackTiming(result.interval, result.aspd, {
-    fixedFrames: model.fixedFrames,
+    fps: a.fps, fixedFrames: model.fixedFrames,
     measuredFrames: (skillActive ? ctx.measuredFrames.skill : ctx.measuredFrames.normal),
   });
   const type = model.type ?? ctx.profile.type;
@@ -341,7 +343,7 @@ export function combatFrame(prepared, rt, time, skillActive = false, targetEnemy
   if (model.groundOnly && ctx.enemy.airborne) isAttack = false;
   if (model.eliteOnly && !(ctx.enemy.elite || ctx.enemy.boss)) isAttack = false;
   if (ctx.enemy.airborne && !model.airborneAttack && !(ctx.profile.code === "clemnt" && a.blocked > 0) && !(model.lion && a.blocked > 0) &&
-      (ctx.profile.code === "wisdel" || ctx.op.position === "MELEE" && ctx.op.branchId !== "lord")) isAttack = false;
+      (ctx.profile.code === "wisdel" || ctx.op.position === "MELEE" && !["lord", "skywalker"].includes(ctx.op.branchId))) isAttack = false;
   const specs = { hits: (ctx.assumptions.blocked > 0 ? model.hitsBlocked : null) ?? model.hits ?? ctx.profile.hits,
     targets: model.targets ?? ctx.profile.targets, mainHits: model.mainHits, type,
     scale: (model.scale ?? 1) * fx.atkMultiplier, weak: fx.weak, enabled: isAttack };
@@ -372,7 +374,7 @@ export function packetsForAttack(frame, options = {}) {
     targetLimit(options.targets ?? specs.targets, attrs.block, frame.enemy, frame.assumption);
   const count = splashKind(frame, options) && directCount > 0 ? frame.enemy.targets : directCount;
   const packet = {
-    type: options.type ?? specs.type, atk: options.atk ?? attrs.atk, scale: options.scale ?? specs.scale,
+    type: options.type ?? specs.type, atk: options.atk ?? attrs.atk, scale: options.scale == null ? specs.scale : options.scale * (options.applyAtkMultiplier ? fx.atkMultiplier : 1),
     weak: specs.weak && !options.precomputed && !options.noSource, noCrit: !!options.precomputed || !!options.noSource, burnWave: !!options.burnWave,
     fixed: options.fixed,
     currentHpRatio: options.currentHpRatio, marksLogos: frame.ctx.profile.code === "logos" && !options.nonAttack,
@@ -389,7 +391,8 @@ export function packetsForAttack(frame, options = {}) {
 }
 
 export function attackPacketsForTarget(frame, description, options, order, centers, count = description.count) {
-  const hits = order === 0 ? description.mainHits : description.hits;
+  const hits = frame.model.degenBlockedHits && order < frame.assumption.blocked ? frame.model.degenBlockedHits :
+    order === 0 ? description.mainHits : description.hits;
   const drones = options.nonAttack ? 0 : frame.model.droneUnits ?? 0;
   const individualHits = drones > 0 && order === 0 ? hits * (drones - count + 1) : hits;
   if (frame.model.writerCycle && !options.nonAttack) return Array.from({ length: hits }, (_, index) =>
@@ -424,7 +427,7 @@ export function packetResults(frame, packet, random) {
     const reduced = attribute(frame.enemy.def, effects.defMods) < (frame.enemy.initialDef ?? frame.enemy.def);
     crits.push({ prob: reduced ? clem.prob_special : clem.prob_normal, scale: clem.t1_atk_scale });
   }
-  let cases = [base];
+  let cases = degenDamageCases(frame, base, random);
   const power = frame.fx.controlledPower;
   if (power && !packet.noSource && !packet.nonAttack && !packet.derived) {
     const controlled = frame.enemy.bound || ["stun", "bind"].includes(frame.enemy.status);
@@ -461,10 +464,11 @@ export function packetResults(frame, packet, random) {
     ]);
   }
   return cases.map(packetCase => {
-    const applied = packetCase.armorPierced ? { ...effects, defPenRate: (effects.defPenRate ?? 0) + penetration.amount } : effects;
+    const extraPen = (packetCase.armorPierced ? penetration.amount : 0) + (packetCase.degenPen ?? 0);
+    const applied = extraPen ? { ...effects, defPenRate: (effects.defPenRate ?? 0) + extraPen } : effects;
     const damageEffects = packetCase.chongMarked ? { ...applied,
       damageScales: [...(applied.damageScales ?? []), mark.damage_scale] } : applied;
     const result = damagePacket(packetCase, frame.enemy, damageEffects);
-    return { ...result, weight: packetCase.weight ?? 1 };
+    return { ...result, weight: packetCase.weight ?? 1, degenProc: !!packetCase.degenProc };
   });
 }

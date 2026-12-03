@@ -8,7 +8,7 @@ import { defaultState, cleanUI } from "../src/ui/state.mjs";
 
 const db = JSON.parse(readFileSync(new URL("../data/season.json", import.meta.url), "utf8"));
 const named = db.operators.filter(op => op.id === op.charId);
-const environment = { enemy: { def: 500, res: 30, weight: 2 }, assumptions: { seconds: 150 } };
+const environment = { enemy: { def: 500, res: 30, weight: 2 }, assumptions: { fps: 30, seconds: 150 } };
 function solve(code, config = {}, scenario = {}) {
   const op = named.find(row => row.id.endsWith("_" + code));
   return calculate(db, { operator: op.id, state: "elite", skill: "default", ...config }, {

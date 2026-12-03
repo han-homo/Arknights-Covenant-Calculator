@@ -26,7 +26,7 @@ const fixtures = [
 ];
 const operators = Object.fromEntries(fixtures.map(([code]) => [code,
   db.operators.find(op => op.id === op.charId && op.id.endsWith("_" + code))]));
-const scenario = { enemy: { def: 450, res: 30 }, assumptions: { seconds: 160 } };
+const scenario = { enemy: { def: 450, res: 30 }, assumptions: { fps: 30, seconds: 160 } };
 const instant = new Set(["snhunt", "ebnhlz", "bgsnow"]);
 const solve = (code, config = {}, env = {}) => calculate(db, { operator: operators[code].id, state: "elite",
   skill: "default", ...config }, { ...scenario, ...env, enemy: { ...scenario.enemy, ...env.enemy },

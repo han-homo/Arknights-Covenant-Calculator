@@ -50,7 +50,7 @@ export function kaltonProfile(ctx) {
   const atLevel = key => Math.round(first[key] + (last[key] - first[key]) * fraction);
   return {
     name: token.name, atk: atLevel("atk"), hp: atLevel("hp"), res: first.res,
-    interval: attackTiming(first.interval, first.aspd).seconds, cap: ctx.talents[0].params.max_token_cnt,
+    interval: attackTiming(first.interval, first.aspd, { fps: ctx.assumptions.fps }).seconds, cap: ctx.talents[0].params.max_token_cnt,
   };
 }
 

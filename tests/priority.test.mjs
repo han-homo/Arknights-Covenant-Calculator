@@ -15,7 +15,7 @@ const priorityIds = [
 function run(operator, skill, options = {}) {
   const config = { operator, skill: skill ? "skchr_" + skill : "default", state: "elite", ...options.config };
   const env = { analysisMode: "static", ...options,
-    assumptions: { seconds: 150, ...options.assumptions }, enemy: { def: 0, res: 0, ...options.enemy } };
+    assumptions: { fps: 30, seconds: 150, ...options.assumptions }, enemy: { def: 0, res: 0, ...options.enemy } };
   return calculate(db, config, env, { trace: true });
 }
 

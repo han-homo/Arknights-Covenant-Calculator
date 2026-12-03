@@ -11,7 +11,7 @@ const get = id => db.operators.find(op => op.id === id);
 const close = (actual, expected) => assert.ok(Math.abs(actual - expected) < 1e-7, actual + " != " + expected);
 const run = (operator, config = {}, env = {}) => calculate(db, {
   operator, state: "elite", module: "none", skill: "default", ...config,
-}, { enemy: { def: 450, res: 30 }, assumptions: { seconds: 60 }, ...env }, { trace: true });
+}, { enemy: { def: 450, res: 30 }, ...env, assumptions: { fps: 30, seconds: 60, ...env.assumptions } }, { trace: true });
 const morphis = (skill = "default", env = {}, config = {}) =>
   run("diy6.char_4152_morphs", { skill: skill === "default" ? skill : "skchr_morphs_" + skill, ...config }, env);
 const at = (id, count, permanent = 0) => ({ [id]: { count, permanent } });

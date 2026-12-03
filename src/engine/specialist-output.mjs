@@ -9,7 +9,7 @@ export const specialistModules = new Set([
 export function candidateSkill(op, state) {
   if (!op.candidate || op.userImported) return null;
   const code = op.charId.split("_").at(-1);
-  if (!specialistOperators.has(code) && code !== "morphs") return null;
+  if (!specialistOperators.has(code) && !["morphs", "leizi2", "aglna2"].includes(code)) return null;
   return state.skills.find(skill => skill.index === 2) ?? null;
 }
 
@@ -134,10 +134,10 @@ export function specialistEffects(ctx, fx, model, mod) {
         // Contact reduces the shield's 90°/s rotation to 20%. Estimate contact time
         // from the number of half-second hits in one shared collision zone.
         const openFlight = 365 / 90;
-        model.duration = frameTime(openFlight + 0.8 * a.hoshiShieldHits * model.shield.every);
+        model.duration = frameTime(openFlight + 0.8 * a.hoshiShieldHits * model.shield.every, a.fps);
       }
       if (model.deathDuration && a.hoshiCloseAt > 0 && a.hoshiCloseAt < model.duration) {
-        const closeAt = frameTime(a.hoshiCloseAt);
+        const closeAt = frameTime(a.hoshiCloseAt, a.fps);
         model.duration = closeAt + model.deathDuration;
         model.withdrawOnEnd = true;
         model.changingAttack = true;
@@ -229,7 +229,7 @@ export function vortexImpacts(frame) {
   const first = frame.assumption.clemVortexAt;
   if (!vortex || first < 0 || first > duration) return [];
   return Array.from({ length: Math.floor(duration - first + EPSILON) + 1 }, (_, i) => ({
-    at: frameTime(first + i), type: "physical", hits: 1, targets: "all", scale: vortex.scale,
+    at: frameTime(first + i, frame.assumption.fps), type: "physical", hits: 1, targets: "all", scale: vortex.scale,
     groundOnly: false, nonAttack: true, label: "风暴潮 · 漩涡",
   }));
 }

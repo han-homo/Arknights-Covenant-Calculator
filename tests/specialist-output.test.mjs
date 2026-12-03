@@ -13,7 +13,7 @@ const ids = Object.fromEntries(codes.map(code => [code, roster.find(op =>
 const near = (actual, expected) => assert.ok(Math.abs(actual - expected) < 1e-7, actual + " != " + expected);
 const report = (code, index, env = {}, config = {}) => calculate(context, {
   operator: ids[code], state: "elite", module: "none", skill: index == null ? "default" : "skchr_" + code + "_" + index, ...config,
-}, { enemy: {}, assumptions: {}, ...env }, { trace: true });
+}, { enemy: {}, ...env, assumptions: { fps: 30, ...env.assumptions } }, { trace: true });
 
 test("11 current seasonal records cover all 18 skills at initial and elite skill ranks", () => {
   const operators = roster.filter(op => codes.includes(op.charId.split("_").at(-1)) && (op.id === op.charId || op.candidate));

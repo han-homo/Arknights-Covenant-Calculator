@@ -53,21 +53,22 @@ test("attack speed default lower bound and effective upper limit", () => {
   near(attackInterval(1.2, 0, 0), 12);
 });
 
-test("attack cooldown snaps to the closest 30 Hz frame and gives speed breakpoints", () => {
+test("attack cooldown snaps to the closest 20 Hz frame and gives speed breakpoints", () => {
   const base = attackTiming(1, 136);
   near(base.cooldown, 100 / 136);
-  assert.equal(base.frames, 22);
-  near(base.seconds, 22 / 30);
-  near(base.perSecond, 30 / 22);
-  assert.equal(attackTiming(1, 137).frames, 22);
-  assert.equal(attackTiming(1, 143).frames, 21);
-  assert.equal(attackTiming(0.696, 100).frames, 21);
-  assert.equal(attackTiming(0.678, 100).frames, 20);
-  assert.equal(attackTiming(2.85, 100).frames, 86);
+  assert.equal(base.frames, 15);
+  near(base.seconds, 15 / 20);
+  near(base.perSecond, 20 / 15);
+  assert.equal(attackTiming(1, 137).frames, 15);
+  assert.equal(attackTiming(1, 143).frames, 14);
+  assert.equal(attackTiming(0.725, 100).frames, 15);
+  assert.equal(attackTiming(0.724, 100).frames, 14);
+  assert.equal(attackTiming(2.85, 100).frames, 57);
+  assert.equal(attackTiming(1, 136, { fps: 30 }).frames, 22);
   assert.equal(attackTiming(0.001, 600).frames, 1);
-  assert.equal(attacksInWindow(16, 0, 22), 22);
-  assert.equal(attacksInWindow(16, 0.60, 22), 21);
-  assert.equal(attacksInWindow(16, 16, 22), 0);
+  assert.equal(attacksInWindow(16, 0, 15), 22);
+  assert.equal(attacksInWindow(16, 0.60, 15), 21);
+  assert.equal(attacksInWindow(16, 16, 15), 0);
 });
 
 test("Mountain base interval multiplier and timepiece speed multiplier combine before rounding", () => {
@@ -77,26 +78,26 @@ test("Mountain base interval multiplier and timepiece speed multiplier combine b
   near(result.normal.frame.timing.effectiveSpeed, (100 + 30) * 1.1);
   near(result.skill.frame.timing.base, 0.78 * 1.7);
   near(result.skill.frame.timing.effectiveSpeed, (100 + 30) * (1 - 0.25) * 1.1);
-  assert.equal(result.normal.frame.timing.frames, 16);
-  assert.equal(result.skill.frame.timing.frames, 37);
+  assert.equal(result.normal.frame.timing.frames, 11);
+  assert.equal(result.skill.frame.timing.frames, 25);
 });
 
 test("measured frame overrides feed attack recovery, sustained rates and the finite skill window", () => {
-  const result = calculate(catalog, { ...gray, normalFrames: 40, skillFrames: 32 }, precise);
+  const result = calculate(catalog, { ...gray, normalFrames: 20, skillFrames: 16 }, precise);
   assert.equal(result.normal.frame.timing.mode, "measured");
-  assert.equal(result.skill.frame.timing.frames, 32);
-  near(result.normal.dps, 567 * 30 / 40);
-  near(result.recharge, 37 * 40 / 30);
-  assert.equal(result.skill.impacts, 15);
-  near(result.skill.damage, result.skill.hit * 15);
+  assert.equal(result.skill.frame.timing.frames, 16);
+  near(result.normal.dps, 567);
+  near(result.recharge, 37);
+  assert.equal(result.skill.impacts, 20);
+  near(result.skill.damage, result.skill.hit * 20);
 });
 
 test("timeline attack starts stay on the frame grid at the quantized cadence", () => {
   const result = calculate(catalog, { ...gray, skill: "none" }, { ...precise, analysisMode: "timeline",
     assumptions: { seconds: 4, deployAt: 0.081, firstAttack: 0.049 } }, { trace: true });
   const hits = result.timeline.log.filter(row => row.event === EVENT.ATTACK);
-  assert.deepEqual(hits.map(row => row.frame), [3, 25, 47, 69, 91, 113]);
-  for (const row of hits) near(row.t, row.frame / 30);
+  assert.deepEqual(hits.map(row => row.frame), [3, 18, 33, 48, 63, 78]);
+  for (const row of hits) near(row.t, row.frame / 20);
 });
 
 test("inactive level zero differs from activated level zero", () => {
@@ -156,14 +157,14 @@ test("manual verified Graythroat attack timings and damage per hit", () => {
   assert.equal(result.normal.atk, 882);
   near(result.normal.aspd, 136);
   near(result.normal.hit, 882 - 450 * 0.7);
-  assert.equal(result.normal.frame.timing.frames, 22);
-  near(result.normal.dps, 567 * 30 / 22);
+  assert.equal(result.normal.frame.timing.frames, 15);
+  near(result.normal.dps, 567 * 20 / 15);
   const skillHit = 3 * (392 * (1 + .1 + .012 * 75 + .25 + .15) - 315);
   near(result.skill.hit, skillHit);
-  near(result.skill.dps, skillHit * 30 / 22);
+  near(result.skill.dps, skillHit * 20 / 15);
   assert.equal(result.skill.impacts, 22);
   near(result.skill.damage, skillHit * 22);
-  near(result.cycleDps, (567 * 37 + skillHit * 22) / (37 * 22 / 30 + 16));
+  near(result.cycleDps, (567 * 37 + skillHit * 22) / (37 * 15 / 20 + 16));
 });
 
 test("per-segment mitigation differs from summing the raw attack first", () => {
@@ -227,7 +228,7 @@ test("timeline respects attack recovery, blocking during skill and cast delay", 
   assert.equal(result.status, "estimate");
   const hits = result.timeline.log.filter(row => row.event === EVENT.ATTACK && row.note === "普攻");
   const first = result.timeline.log.findIndex(row => row.event === EVENT.SKILL_START);
-  near(result.timeline.firstCast, (25 * 22 + 15) / 30);
+  near(result.timeline.firstCast, (25 * 15 + 10) / 20);
   near(result.timeline.firstEnd - result.timeline.firstCast, 16);
   assert.ok(hits.length >= 26 && first > 0 && result.timeline.casts >= 2);
   const during = result.timeline.log.slice(first, result.timeline.log.findIndex(row => row.event === EVENT.SKILL_END));

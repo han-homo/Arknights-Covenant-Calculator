@@ -125,7 +125,7 @@ export function targetAt(enemy, target, time) {
     elementKind: target.elementUntil > time ? target.elementKind : enemy.elementKind,
     remainingHp: target.remaining,
     initialDef: enemy.def,
-    airborne: enemy.airborne || target.statuses.levitate > time,
+    airborne: (enemy.airborne && !(target.statuses.grounded > time)) || target.statuses.levitate > time,
     bound: target.statuses.bind > time || enemy.status === "bind",
     slowed: target.statuses.slow > time || enemy.status === "slow",
     def: Math.max(0, enemy.def - target.defReduction),

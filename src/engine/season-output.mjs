@@ -43,7 +43,7 @@ export function expandedSkill(skill, buffs, strike) {
       assumed: "承影的起手斩击按技能开启时结算，结束斩击距增益开始 4.88 秒。位移和动画停顿另计" };
     case "skchr_qiubai_3": return { ...buffs, type: "arts", targets: 3, rangedFull: true,
       onAttackAspd: p.attack_speed, aspd: 0, onAttackCap: p.max_stack_cnt, changingAttack: true,
-      assumed: "静态按自身束缚概率与 30 帧攻击顺序结算，外部停顿和束缚可选，时间轴逐次判定" };
+      assumed: "静态按自身束缚概率与 逐帧攻击顺序结算，外部停顿和束缚可选，时间轴逐次判定" };
     case "skchr_pepe_1": return strike;
     case "skchr_pepe_2": return { ...buffs, repeatAspd: p.attack_speed_extra, repeatCap: p.max_stack_cnt,
       assumed: "按同一区域内的目标数估算溅射，技能攻速随开技次数提升至上限" };
@@ -276,9 +276,9 @@ export function summonOutput(ctx, model) {
     redeploy: model.writerCycle ? first.respawn * model.writerCycle : first.respawn };
 }
 
-export function timingSlots(duration, every, start) {
-  const end = secondsToFrames(duration);
-  const first = secondsToFrames(start);
-  const period = Math.max(1, secondsToFrames(every));
-  return Array.from({ length: first < end ? Math.ceil((end - first) / period) : 0 }, (_, i) => (first + i * period) / COMBAT_FPS);
+export function timingSlots(duration, every, start, fps = COMBAT_FPS) {
+  const end = secondsToFrames(duration, fps);
+  const first = secondsToFrames(start, fps);
+  const period = Math.max(1, secondsToFrames(every, fps));
+  return Array.from({ length: first < end ? Math.ceil((end - first) / period) : 0 }, (_, i) => (first + i * period) / fps);
 }

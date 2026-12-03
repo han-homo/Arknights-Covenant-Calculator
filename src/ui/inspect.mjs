@@ -1,4 +1,4 @@
-import { attackTiming, attributeNames, COMBAT_FPS, DAMAGE_LABELS, stageNames, FORMULAS, FRAME_RULE, TERMS } from "../engine/rules.mjs";
+import { attackTiming, attributeNames, REGULATION_FRAME_RULE, DAMAGE_LABELS, stageNames, FORMULAS, FRAME_RULE, TERMS } from "../engine/rules.mjs";
 import { calculate, SUPPORT } from "../engine/timeline.mjs";
 import { basicProfile, skillProfile } from "../engine/profiles.mjs";
 import { covenantCoverage } from "../engine/season.mjs";
@@ -68,12 +68,12 @@ export function detailPage(db, ui) {
   if (hasAttackCadence(normal)) cadence.push(["普攻", normal.timing]);
   if (hasAttackCadence(burst)) cadence.push([burst.model.overloadFrames ? "技能前段" : "技能", burst.timing]);
   if (burst?.model.overloadFrames) cadence.push(["过载", attackTiming(burst.attrs.interval, burst.attrs.aspd,
-    { fixedFrames: burst.model.overloadFrames })]);
+    { fixedFrames: burst.model.overloadFrames, fps: burst.timing.fps })]);
   if (report.skill?.followupTiming) cadence.push(["技能后续普攻", report.skill.followupTiming]);
   const timingModes = { attackSpeed: "攻速对齐", fixed: "固定节奏", measured: "实测覆盖" };
   const timeCells = cadence.map(([label, rate]) => [
     label, timingModes[rate.mode], num(rate.base), rate.mode === "fixed" ? "—" : num(rate.effectiveSpeed),
-    rate.mode === "fixed" ? "—" : num(rate.cooldown * COMBAT_FPS), num(rate.frames), num(rate.seconds), num(rate.perSecond),
+    rate.mode === "fixed" ? "—" : num(rate.cooldown * rate.fps), num(rate.frames), num(rate.seconds), num(rate.perSecond),
   ]);
   const amplifiers = Object.values(ctx.amplifiers).filter(Boolean);
   const effectiveAmps = new Set(normal.fx.amplifiers.map(row => row.name));
@@ -94,8 +94,8 @@ export function detailPage(db, ui) {
     fold("逐项列出修饰", modifiers.length ? tableOf(["窗口", "来源", "属性", "阶段", "数值", "资料"],
       modifiers.map(([mode, mod]) => formatModifier(mode, mod))) : '<p class="sub">当前没有属性修饰。</p>', "detail.mods", true) +
     '</section><section class="card">' + cardTitle("技能与盟约条件", "equipment") + timing +
-    (timeCells.length ? '<h3>攻击帧数</h3><p class="sub">攻速与基础间隔分别结算。每秒次数为 30 ÷ 循环帧数。 ' +
-      sourceLink(FORMULAS + "#攻速公式", "攻速公式") + " · " + sourceLink(FRAME_RULE, "帧对齐") + "</p>" +
+    (timeCells.length ? '<h3>攻击帧数</h3><p class="sub">攻速与基础间隔分别结算。每秒次数为 ' + ctx.assumptions.fps + ' ÷ 循环帧数。 ' +
+      sourceLink(FORMULAS + "#攻速公式", "攻速公式") + " · " + sourceLink(FRAME_RULE, "帧对齐") + " · " + sourceLink(REGULATION_FRAME_RULE, "规程帧率") + "</p>" +
       tableOf(["窗口", "规则", "基础间隔（秒）", "参与攻速", "未取整帧", "循环帧数", "间隔（秒）", "每秒次数"], timeCells) : "") +
     (ctx.source ? '<p class="sub profile-copy">' + html(ctx.source.name + " · " + ctx.source.description) + " " + sourceLink(ctx.op.source) + "</p>" : "") +
     (bonds.length ? fold("激活判定", tableOf(["盟约", "原始人数", "判定人数", "阈值人数", "永久层", "临时层", "结果", "资料"], bonds), "detail.bonds", true) : "") +

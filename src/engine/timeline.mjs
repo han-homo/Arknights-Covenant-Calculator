@@ -1,4 +1,4 @@
-import { COMBAT_FPS, EVENT, EPSILON, makeRandom, addDot, bound, attackTiming, secondsToFrames, frameTime, frameAtOrAfter } from "./rules.mjs";
+import { EVENT, EPSILON, makeRandom, addDot, bound, attackTiming, secondsToFrames, frameTime, frameAtOrAfter } from "./rules.mjs";
 import { procPackets, addBattleLayers, startSupportedBondBuffs, addElement, adjustTargetStatus, targetAt, safeExternalSources } from "./combat-effects.mjs";
 import { prepareCombat, combatRuntime, combatFrame, packetResults, packetsForAttack, attackPacketsForTarget } from "./operators.mjs";
 import { channelScale, priorityImpacts, wisdelCenters, wisdelShadow } from "./priority.mjs";
@@ -6,12 +6,13 @@ import { staticComparison, estimateDuration } from "./static.mjs";
 import { summonOutput, timingSlots, trapImpact } from "./season-output.mjs";
 import { kaltonProfile } from "./morphis.mjs";
 import { buildSplashVolley, morphisNearby, wisdelBlastTargets } from "./splash.mjs";
+import { leiziCurrentPacket } from "./regulation-output.mjs";
 import { requiredSkillSp, shieldImpacts, spentSkillSp, vortexImpacts } from "./specialist-output.mjs";
 import { levitationDuration, targetHealthRatio } from "./extended-output.mjs";
 
 function newTarget(enemy) {
   return { alive: true, remaining: enemy.hp, dots: [], statuses: {}, triggered: new Set(), defReduction: 0,
-    resHits: 0, injury: {}, elementUntil: 0, elementKind: null, generation: 0, wisdelMarked: false };
+    resHits: 0, injury: {}, elementUntil: 0, elementKind: null, generation: 0, wisdelMarked: false, trembleUntil: 0 };
 }
 
 function simulate(ctx, collectLog) {
@@ -19,7 +20,10 @@ function simulate(ctx, collectLog) {
   const random = makeRandom(a.seed);
   const rt = combatRuntime({ offAt: a.deployAt });
   const limit = a.seconds;
-  const incomingPeriod = a.incomingEvery > 0 ? Math.max(1, secondsToFrames(a.incomingEvery)) / COMBAT_FPS : 0;
+  const snap = seconds => frameTime(seconds, a.fps);
+  const toFrames = seconds => secondsToFrames(seconds, a.fps);
+  const atOrAfter = seconds => frameAtOrAfter(seconds, a.fps);
+  const incomingPeriod = a.incomingEvery > 0 ? Math.max(1, toFrames(a.incomingEvery)) / a.fps : 0;
   const targets = Array.from({ length: ctx.enemy.targets }, () => newTarget(ctx.enemy));
   const model = ctx.skill;
   const skill = ctx.source;
@@ -80,11 +84,11 @@ function simulate(ctx, collectLog) {
   let shieldBroken = false;
   let shadowCount = 0;
   const mark = (event, note = "", amount = null) => {
-    if (collectLog && log.length < 650) log.push({ t: now, frame: secondsToFrames(now), event, note, amount, sp });
+    if (collectLog && log.length < 650) log.push({ t: now, frame: toFrames(now), event, note, amount, sp });
   };
   const schedule = (when, task) => {
     if (!Number.isFinite(when)) return;
-    when = Math.max(now, frameTime(when));
+    when = Math.max(now, snap(when));
     if (when > limit + EPSILON) return;
     const index = queue.findIndex(item => item.when > when + EPSILON);
     const entry = { when, task };
@@ -97,7 +101,7 @@ function simulate(ctx, collectLog) {
     if (ctx.profile.code === "mlynar") liveEnemy.nearbyTargets = targets.filter(enemy => enemy.alive).length;
     return combatFrame(ctx, { ...rt, resHits: target.resHits, resDebuff: target.resDebuff,
       logosMarked: target.logosUntil > now, birdFrailUntil: target.birdFrailUntil,
-      targetIndex: index, targetBornAt: target.bornAt,
+      targetIndex: index, targetBornAt: target.bornAt, trembleUntil: target.trembleUntil,
       writerDebuff: target.writerDebuff, defStackCount: target.demetrUntil > now ? target.demetrStack : 0,
       droneStacks: target.droneStacks ?? 0, firstHitAt: target.firstHitAt, chongMarkUntil: target.chongMarkUntil, kaltonWaltz: target.kaltonWaltz }, now, active, liveEnemy);
   };
@@ -118,7 +122,7 @@ function simulate(ctx, collectLog) {
     const hunter = current.fx.hunter;
     const canPrepare = isMystic && (rt.energy ?? 0) < stockLimit + eliteStock || hunter && rt.hunterRounds < hunter.limit;
     if ((hasEnemy() || canPrepare) && (current.specs.enabled || ammunition > 0))
-      nextAttack = frameTime(Math.max(now + a.firstAttack, lockUntil));
+      nextAttack = snap(Math.max(now + a.firstAttack, lockUntil));
   }
   function applyStatus(target, status) {
     if (status.once && target.triggered.has(status.once)) return;
@@ -320,7 +324,7 @@ function simulate(ctx, collectLog) {
       addDot(targets[index], { key: "kaltonWaltz", cap: 1, every: p.interval, duration: p.damage_duration, packet: {
         type: "arts", atk: frame(index).attrs.atk, scale: p.damage_scale, label: waltz.name,
         derived: true, noCrit: true, kaltonHit: true,
-      } }, now);
+      } }, now, a.fps);
     }
     const talent = ctx.talents[0].params;
     if (random() < (byMorphis ? talent.spawn_prob_morphs : talent.spawn_prob)) spawnKalton(index);
@@ -358,6 +362,7 @@ function simulate(ctx, collectLog) {
     const [result] = packetResults(item, packet, random);
     if (!result) return;
     recordHit(result, index, packet, origin);
+    if (result.degenProc && result.amount > 0) target.trembleUntil = now + item.fx.degen.duration;
     if (kalton && result.type !== "injury" && result.amount > 0 && target.alive) {
       if (packet.kaltonHit) target.kaltonWaltz = (target.kaltonWaltz ?? 0) + 1;
       updateNightmare(index, target, packet, origin, result.amount);
@@ -388,7 +393,7 @@ function simulate(ctx, collectLog) {
     if (code === "qiubai" && target.alive && !packet.derived && result.amount > 0) {
       const talent = ctx.talents[0];
       const generation = target.generation;
-      if (talent) schedule(now + 3 / COMBAT_FPS, () => {
+      if (talent) schedule(now + 0.1, () => {
         const current = frame(index);
         if (target.generation !== generation || !target.alive ||
             !(current.model.keepsSlow || current.enemy.bound || current.enemy.slowed)) return;
@@ -417,7 +422,7 @@ function simulate(ctx, collectLog) {
       addDot(target, { ...dot, packet: {
         type: "arts", atk: item.attrs.atk, fixed: dot.fixed, scale: dot.scale, derived: true, noCrit: true,
         noSource: dot.noSource, loss: dot.loss, poisonSource: dot.key, label: dot.label, source: dot.noSource ? "无来源" : item.op.name,
-      } }, now);
+      } }, now, a.fps);
     }
     for (const event of (packet.nonAttack ? [EVENT.DAMAGE] : [EVENT.HIT, EVENT.DAMAGE])) {
       for (const extra of procPackets(item, event, eligiblePoison ? { ...result, derived: false } : result,
@@ -545,6 +550,23 @@ function simulate(ctx, collectLog) {
           damageKalton(doll, item.attrs.atk * item.model.splash * (1 - kalton.res / 100), true);
       }
     }
+    if (isNormalAttack && volley?.kind === "leizi" && !item.enemy.airborne) {
+      const packet = leiziCurrentPacket(item);
+      for (const id of targetIds) {
+        if (!volley.receivers.get(id)?.length) continue;
+        const generation = targets[id].generation;
+        const current = item.model.leiziCurrent;
+        for (let i = 0; i < a.leiziCurrentHits; i++) {
+          const launch = now + current.launchEvery * (i + 1);
+          for (let hit = 0; hit < a.leiziCurrentRepeats; hit++) schedule(launch + current.hitEvery * hit, () => {
+            const target = targets[id];
+            if (target.generation !== generation || !target.alive || offBoard || frame(id).enemy.airborne) return;
+            deal(id, packet);
+            applyStatus(target, { kind: "tremble", duration: current.tremble, prob: current.prob });
+          });
+        }
+      }
+    }
     if (isNormalAttack) {
       for (const [i, extra] of procPackets(item, EVENT.ATTACK, null, random,
         p => (cooldowns[p.label] ?? 0) <= now).entries()) {
@@ -655,7 +677,7 @@ function simulate(ctx, collectLog) {
   function startSeasonSummon(item) {
     const unit = summonOutput(ctx, item.model);
     if (!unit) return;
-    const interval = attackTiming(unit.interval, unit.aspd).seconds;
+    const interval = attackTiming(unit.interval, unit.aspd, { fps: a.fps }).seconds;
     const base = { type: unit.type, atk: unit.atk, scale: unit.scale, label: unit.name,
       source: unit.name, noSource: true, derived: true };
     const attack = packet => {
@@ -667,17 +689,17 @@ function simulate(ctx, collectLog) {
     if (item.model.lion) {
       mark(EVENT.DEPLOY, unit.name);
       const cast = rt.casts;
-      for (const offset of timingSlots(unit.life, interval, a.firstAttack))
+      for (const offset of timingSlots(unit.life, interval, a.firstAttack, a.fps))
         schedule(now + offset, () => { if (isActive && rt.casts === cast) attack(base); });
       return;
     }
     if (now >= writerEnds - EPSILON) {
       if (now < writerReady - EPSILON) return;
       const life = unit.deploymentLife;
-      writerEnds = frameTime(now + life);
-      writerReady = frameTime(writerEnds + unit.redeploy);
+      writerEnds = snap(now + life);
+      writerReady = snap(writerEnds + unit.redeploy);
       mark(EVENT.DEPLOY, unit.name);
-      for (const offset of timingSlots(life, unit.normalInterval, a.firstAttack))
+      for (const offset of timingSlots(life, unit.normalInterval, a.firstAttack, a.fps))
         schedule(now + offset, () => { if (now >= writerSkillUntil - EPSILON) attack({ ...base, scale: 1 }); });
     }
     if (unit.hits) {
@@ -685,8 +707,8 @@ function simulate(ctx, collectLog) {
         if (i === 0 || !a.hitGap) attack(base);
         else schedule(now + i * a.hitGap, () => { if (now < writerEnds - EPSILON) attack(base); });
     } else {
-      writerSkillUntil = Math.min(writerEnds, frameTime(now + unit.life));
-      for (const offset of timingSlots(writerSkillUntil - now, interval, a.firstAttack))
+      writerSkillUntil = Math.min(writerEnds, snap(now + unit.life));
+      for (const offset of timingSlots(writerSkillUntil - now, interval, a.firstAttack, a.fps))
         schedule(now + offset, () => attack(base));
     }
   }
@@ -707,10 +729,10 @@ function simulate(ctx, collectLog) {
     isActive = false;
     ammunition = 0;
     rt.liberatorCarry = model.liberatorRetain && rt.skillKills > 0 ? endFrame.fx.liberatorCharge : 0;
-    rt.offAt = now;
+    rt.offAt = model.leiziRetain && sp >= endFrame.adjustedCost - EPSILON ? now - rt.idleLock : now;
     rt.idleLock = undefined;
     activeEnd = Infinity;
-    if (model.postStun) lockUntil = frameTime(now + model.postStun);
+    if (model.postStun) lockUntil = snap(now + model.postStun);
     for (const reward of endFrame.fx.skillEndSp) if (random() < reward.prob) gainSp(reward.amount, true);
     const killReward = endFrame.fx.killSpOnEnd;
     if (killReward) gainSp(Math.min(killReward.cap, killReward.perKill * rt.skillKills), true);
@@ -733,6 +755,7 @@ function simulate(ctx, collectLog) {
     rt.skillKills = 0;
     rt.skillAttacks = 0;
     rt.chongLiftResolved = false;
+    rt.leiziStacks = 0;
     isActive = true;
     rt.casts++;
     stats.casts++;
@@ -752,9 +775,11 @@ function simulate(ctx, collectLog) {
     }
     const item = frame();
     const duration = estimateDuration(ctx, item.model, item);
-    activeEnd = kind === "permanent" || duration < 0 ? Infinity : frameTime(now + duration);
+    activeEnd = kind === "permanent" || duration < 0 ? Infinity : snap(now + duration);
     rt.activeUntil = activeEnd;
     if (item.model.opening) doAttack(item, item.model.opening, false, false);
+    if (model.leiziGrowth && a.leiziOpeningStacks && item.model.opening)
+      rt.leiziStacks = Math.min(model.leiziGrowth.cap, a.leiziTiles);
     for (let i = 0; i < (item.model.spawnTokens ?? 0); i++) spawnKalton(i % targets.length);
     for (const step of vortexImpacts(item)) schedule(now + step.at, () => {
       if (!isActive) return;
@@ -779,7 +804,7 @@ function simulate(ctx, collectLog) {
     if (model.thresholdHit) targets.forEach((_, index) => tryThresholdHit(index));
     if (model.markedDamage) {
       const cast = rt.casts;
-      for (const offset of timingSlots(duration, 1, 1)) schedule(now + offset, () => {
+      for (const offset of timingSlots(duration, 1, 1, a.fps)) schedule(now + offset, () => {
         if (!isActive || rt.casts !== cast) return;
         targets.forEach((target, index) => {
           if (target.damageMark === cast) deal(index, { type: "true", fixed: model.markedDamage,
@@ -824,7 +849,7 @@ function simulate(ctx, collectLog) {
       if (model.debuffDef) rt.defDebuff = { amount: model.debuffDef, end: now + model.debuffTime };
       endSkill();
     } else if (kind === "strike") {
-      activeEnd = frameTime(now + (item.model.shield ? duration : item.interval));
+      activeEnd = snap(now + (item.model.shield ? duration : item.interval));
       nextAttack = activeEnd;
       doAttack(item, {}, false);
       for (const step of shieldImpacts(item))
@@ -832,7 +857,7 @@ function simulate(ctx, collectLog) {
       if (item.fx.hunter) rt.hunterRounds = Math.max(0, rt.hunterRounds - 1);
     } else {
       if (!item.specs.enabled || model.scatter) nextAttack = Infinity;
-      if (model.scatter || item.model.attackDelay != null) nextAttack = frameTime(now + (model.scatter ?? item.model.attackDelay) + a.firstAttack);
+      if (model.scatter || item.model.attackDelay != null) nextAttack = snap(now + (model.scatter ?? item.model.attackDelay) + a.firstAttack);
       reloadAttack();
     }
     beginSand();
@@ -861,7 +886,7 @@ function simulate(ctx, collectLog) {
           }
         }
         rt.slashing = false;
-        activeEnd = frameTime(now + model.duration);
+        activeEnd = snap(now + model.duration);
         reloadAttack();
       };
       activeEnd = Infinity;
@@ -918,7 +943,7 @@ function simulate(ctx, collectLog) {
     const panel = unit?.phases[0]?.panel;
     if (!panel) return;
     const placement = { attacks: 0 };
-    const interval = attackTiming(panel.interval, panel.aspd ?? 100).seconds;
+    const interval = attackTiming(panel.interval, panel.aspd ?? 100, { fps: a.fps }).seconds;
     summons.add(placement);
     if (elite) rt.orchestras = (rt.orchestras ?? 0) + 1;
     mark(EVENT.DEPLOY, unit.name);
@@ -948,7 +973,7 @@ function simulate(ctx, collectLog) {
       const panel = unit?.phases[0]?.panel;
       if (!a.covenantSummons || !panel) return;
       mark(EVENT.DEPLOY, unit.name);
-      const interval = attackTiming(panel.interval, panel.aspd ?? 100).seconds;
+      const interval = attackTiming(panel.interval, panel.aspd ?? 100, { fps: a.fps }).seconds;
       const t = unit.params;
       const strike = () => {
         if (hasEnemy()) {
@@ -1021,6 +1046,15 @@ function simulate(ctx, collectLog) {
     if (model.startAnimation > 0) {
       pendingActivation = true;
       nextAttack = Infinity;
+      if (model.aglnaGlide) schedule(now + a.aglnaGlideDelay, () => {
+        targets.forEach((target, index) => {
+          if (!target.alive || !entered) return;
+          const enemy = frame(index).enemy;
+          if (enemy.airborne) applyStatus(target, { kind: "grounded", prob: 1,
+            duration: model.aglnaGlide.grounded * (enemy.weight > 3 ? 0.5 : 1) });
+          else applyStatus(target, { kind: "levitate", prob: 1, duration: model.aglnaGlide.levitate });
+        });
+      });
       schedule(now + model.startAnimation, activate);
     } else activate();
   }
@@ -1045,6 +1079,28 @@ function simulate(ctx, collectLog) {
       const min = q.attack_speed_min ?? 0;
       const max = q.attack_speed_max ?? 1;
       rt.deploymentAspd = Math.floor(min + random() * (max - min));
+    }
+    if (item.fx.leiziThunder) {
+      const tiles = Array(a.leiziTiles);
+      const thunder = () => {
+        if (offBoard) return;
+        for (let tile = 0; tile < tiles.length; tile++) {
+          if (tiles[tile] === undefined) {
+            tiles[tile] = Math.floor(random() * 15);
+            continue;
+          }
+          if (++tiles[tile] < 15) continue;
+          tiles[tile] = 3 + Math.floor(random() * 5);
+          const strike = frame();
+          const bolt = strike.fx.leiziThunder;
+          for (let index = tile; index < targets.length; index += tiles.length)
+            deal(index, { type: "arts", atk: strike.attrs.atk, scale: bolt.scale, label: bolt.name, derived: true, noCrit: true });
+          if (isActive && model.leiziGrowth)
+            rt.leiziStacks = Math.min(model.leiziGrowth.cap, rt.leiziStacks + 1);
+        }
+        schedule(now + item.fx.leiziThunder.every, thunder);
+      };
+      schedule(now + item.fx.leiziThunder.every, thunder);
     }
     if (skill?.recovery === "INCREASE_WHEN_ATTACK" && item.fx.periodicSp) {
       const { every, amount } = item.fx.periodicSp;
@@ -1071,7 +1127,7 @@ function simulate(ctx, collectLog) {
     if (shadow && ctx.state.phase >= 2) summonShadow(shadow.initialSp);
     if (validSkill && model.kind === "passive") activate();
     reloadAttack();
-    if (incomingPeriod > 0) nextIncoming = frameTime(Math.max(a.deployAt, a.enterAt) + incomingPeriod);
+    if (incomingPeriod > 0) nextIncoming = snap(Math.max(a.deployAt, a.enterAt) + incomingPeriod);
   }
 
   const triggers = ctx.db.skillTriggers ?? [];
@@ -1128,8 +1184,8 @@ function simulate(ctx, collectLog) {
     if (eligible() && model.kind !== "strike") {
       if (sp >= cost - EPSILON) {
         if (!Number.isFinite(castReadyAt))
-          castReadyAt = frameAtOrAfter(Math.max(now, (Number.isFinite(readySince) ? readySince : now) + a.castDelay));
-      } else castReadyAt = rate > 0 ? frameAtOrAfter(now + (cost - sp) / rate) : Infinity;
+          castReadyAt = atOrAfter(Math.max(now, (Number.isFinite(readySince) ? readySince : now) + a.castDelay));
+      } else castReadyAt = rate > 0 ? atOrAfter(now + (cost - sp) / rate) : Infinity;
     } else castReadyAt = Infinity;
     let dotAt = Infinity;
     for (const target of targets) if (target.alive) for (const dot of target.dots) dotAt = Math.min(dotAt, dot.next);
@@ -1141,13 +1197,13 @@ function simulate(ctx, collectLog) {
     sp = Math.min(spLimit(oldFrame), sp + elapsed * rate);
     if (rate > 0 && before < cost - EPSILON && sp >= cost - EPSILON) {
       readySince = now + (cost - before) / rate;
-      if (model.kind !== "strike") castReadyAt = frameAtOrAfter(readySince + a.castDelay);
+      if (model.kind !== "strike") castReadyAt = atOrAfter(readySince + a.castDelay);
     }
     now = soon;
 
     while (queue[0]?.when <= now + EPSILON) queue.shift().task();
     if (nextIncoming <= now + EPSILON) {
-      nextIncoming = frameTime(now + incomingPeriod);
+      nextIncoming = snap(now + incomingPeriod);
       if (deployed && !offBoard && hasEnemy()) {
         lastIncoming = now;
         if (code === "mantra") {
@@ -1224,7 +1280,7 @@ function simulate(ctx, collectLog) {
         if (index >= 0 && ready) requestSkill(current);
         else if (index >= 0) {
           mysticAttack(frame(index), index);
-          nextAttack = frameTime(now + current.interval);
+          nextAttack = snap(now + current.interval);
           if (isActive && model.kind === "stockAmmo" && ammunition === 0) endSkill();
         } else if (rt.energy < stockLimit + eliteStock || hasEnemy()) {
           if (rt.energy < stockLimit + eliteStock) {
@@ -1232,27 +1288,27 @@ function simulate(ctx, collectLog) {
             mark("resource", "储存能量", rt.energy);
             if (skill?.recovery === "INCREASE_WHEN_ATTACK") gainSp(increment);
           }
-          nextAttack = frameTime(now + current.interval);
+          nextAttack = snap(now + current.interval);
         }
       } else if (ammunition > 0 && hasEnemy() && !offBoard && model.script === "ammo") {
         if (doAttack(current, {}, false)) ammunition--;
         if (ammunition <= 0) {
-          nextAttack = frameTime(now + frame(0, false).interval);
+          nextAttack = snap(now + frame(0, false).interval);
           endSkill();
-        } else nextAttack = frameTime(now + current.interval);
+        } else nextAttack = snap(now + current.interval);
       } else if (current.fx.hunter && current.specs.enabled && !offBoard && !pendingActivation &&
           (hasEnemy() ? rt.hunterRounds === 0 : rt.hunterRounds < current.fx.hunter.limit)) {
         const hunter = current.fx.hunter;
         rt.hunterRounds = Math.min(hunter.limit, rt.hunterRounds + 1 + (rt.hunterRounds === 0 ? hunter.extra : 0));
         mark("resource", "装填", rt.hunterRounds);
         if (skill?.recovery === "INCREASE_WHEN_ATTACK") gainSp(increment);
-        nextAttack = frameTime(now + hunter.interval);
+        nextAttack = snap(now + hunter.interval);
       } else if (current.specs.enabled && hasEnemy() && !offBoard && !pendingActivation) {
         const ready = eligible() && model.kind === "strike" && (readySince + a.castDelay <= now + EPSILON) &&
           sp >= current.adjustedCost - EPSILON;
         if (ready) requestSkill(current);
         else {
-          nextAttack = frameTime(now + current.interval);
+          nextAttack = snap(now + current.interval);
           if (doAttack(current) && current.fx.hunter) rt.hunterRounds--;
         }
       }
@@ -1261,7 +1317,7 @@ function simulate(ctx, collectLog) {
       if (!target.alive) continue;
       for (const dot of target.dots) if (dot.next <= now + EPSILON && dot.next <= dot.end + EPSILON) {
         deal(index, dot.packet, dot.noSource ? "environment" : "operator");
-        dot.next += dot.every;
+        dot.next = snap(now + dot.every);
       }
       target.dots = target.dots.filter(dot => dot.next <= dot.end + EPSILON);
     }
@@ -1278,7 +1334,7 @@ function simulate(ctx, collectLog) {
     return { t, damage: points[point].damage, total: points[point].total, sp: points[point].sp };
   });
   if (model.impactWindow && sampledFirstCast !== null && sampledFirstCast + model.impactWindow <= limit + EPSILON) {
-    firstEnd = frameTime(sampledFirstCast + model.impactWindow);
+    firstEnd = snap(sampledFirstCast + model.impactWindow);
     firstActiveDamage = firstVolleyDamage;
   }
   return { ...stats, curve, log, composition: [...breakdown.values()], firstCast: sampledFirstCast,

@@ -1,6 +1,8 @@
 import { readFileSync, writeFileSync } from "node:fs";
 import { coverageReport } from "../src/ui/inspect.mjs";
 import { covenantCoverage } from "../src/engine/season.mjs";
+import { COMBAT_FPS } from "../src/engine/rules.mjs";
+import { regulationOperators } from "../src/engine/regulation-output.mjs";
 import { basicProfile, skillProfile } from "../src/engine/profiles.mjs";
 import { calculate } from "../src/engine/timeline.mjs";
 import { expandedOperators } from "../src/engine/season-output.mjs";
@@ -80,7 +82,7 @@ const outputPresetRows = codes => db.operators.filter(op => op.id === op.charId 
   }));
 const expandedRows = outputPresetRows(expandedOperators);
 const additionalRows = outputPresetRows(additionalOperators);
-const specialistRows = priorityDb.operators.filter(op => (specialistOperators.has(op.charId.split("_").at(-1)) || op.charId.endsWith("_" + MORPHIS_CODE)) &&
+const specialistRows = priorityDb.operators.filter(op => ([specialistOperators, regulationOperators].some(codes => codes.has(op.charId.split("_").at(-1))) || op.charId.endsWith("_" + MORPHIS_CODE)) &&
   (op.candidate || op.id === op.charId)).map(op => ({
   id: op.id, name: op.name, tier: op.tier, candidate: !!op.candidate, source: op.source,
   states: Object.fromEntries(phases.map(state => {
@@ -92,12 +94,13 @@ const specialistRows = priorityDb.operators.filter(op => (specialistOperators.ha
         const result = calculate(priorityDb, { operator: op.id, state, skill: skill.id }, testEnvironment, { fast: true });
         return { id: skill.id, name: skill.name, status: result.status, skillDps: Number.isFinite(result.skill?.dps),
           cycleDps: Number.isFinite(result.cycleDps), timing: result.skill?.frame.timing.frames,
-          requiresMeasuredWindow: result.ctx.skill.kind === "instant" };
+          requiresMeasuredWindow: result.ctx.skill.kind === "instant" || result.ctx.skill.degenBlockedHits > 0 };
       }),
     }];
   })),
 }));
 const specialistStates = specialistRows.flatMap(op => Object.values(op.states).flatMap(state => state.skills));
+const specialistSkillCount = new Set(specialistStates.map(skill => skill.id)).size;
 const expandedSkillCount = new Set(expandedRows.flatMap(op => op.states.elite.skills)).size;
 const metricCoverage = expandedRows.flatMap(op => Object.values(op.states));
 const durationNote = state => state.skillDps ? state.cycleDps ? "技能及全周期" : "技能" : "全周期，瞬发窗待实测";
@@ -150,7 +153,7 @@ const markdown = [
   "",
   "## 干员计算覆盖",
   "",
-  "统计使用各槽位的赛季预设技能与默认模组。场景为静态、单目标、防御 500、法抗 25、60 秒、未激活盟约、无额外装备和实际持有加成。",
+  "统计使用各槽位的赛季预设技能与默认模组。场景为 " + COMBAT_FPS + " 帧／秒、静态、单目标、防御 500、法抗 25、60 秒、未激活盟约、无额外装备和实际持有加成。",
   "",
   table(["状态", "已验证机制下的理论值", "含简化假设的估算值", "暂不支持计算", "治疗／辅助"], counts),
   "",
@@ -188,10 +191,10 @@ const markdown = [
   table(["干员", "阶", "预设技能", "初始", "精锐"], additionalRows.map(op => [op.name, op.tier,
     op.states.initial.presetName, durationNote(op.states.initial), durationNote(op.states.elite)])),
   "",
-  "## 第四批干员与莫菲丝",
+  "## 第四批干员、莫菲丝及规程帧率复核",
   "",
-  "覆盖 18 个独立技能及 " + specialistStates.length + " 个阶位与养成组合。以下为未填实测帧时，静态技能 DPS 和全周期 DPS 均有数值的组合数。",
-  "瞬发技能可录入实测帧。克莱门莎三技能的全周期需在时间轴中观测到第二次开技。详见 [第四批干员适配](第四批干员适配.md) 和 [1.0.1 更新与莫菲丝](1.0.1更新与莫菲丝.md)。",
+  "覆盖 " + specialistSkillCount + " 个独立技能及 " + specialistStates.length + " 个阶位与养成组合。以下为未填实测帧时，静态技能 DPS 和全周期 DPS 均有数值的组合数。",
+  "瞬发技能可录入实测帧。克莱门莎三技能的全周期需在时间轴中观测到第二次开技。详见 [第四批干员适配](第四批干员适配.md) 和 [1.0.1 更新与莫菲丝](1.0.1更新与莫菲丝.md)。本次三名干员的规则见 [20 帧与三名干员](20帧与三名干员.md)。",
   "",
   table(["干员", "阶", "身份", "初始", "精锐"], specialistRows.map(op => [
     op.name, op.tier, op.candidate ? "自选候选" : "固定干员", priorityCheck(op.states.initial.skills), priorityCheck(op.states.elite.skills),
@@ -209,7 +212,7 @@ const markdown = [
 
 writeFileSync(path("docs/覆盖率.md"), markdown, "utf8");
 writeFileSync(path("data/coverage.json"), JSON.stringify({
-  schema: 1, season: db.meta.id, collected: db.meta.date,
+  schema: 1, season: db.meta.id, collected: db.meta.date, fps: COMBAT_FPS,
   counts: stat, total: db.operators.length, unique, targets: distinctEnemy, bondGroups, bonds: dataBonds, operators: rows, priorityOperators: priorityRows, expandedOperators: expandedRows, additionalOperators: additionalRows, specialistOperators: specialistRows,
 }, null, 2) + "\n", "utf8");
 console.log(JSON.stringify({ operators: db.operators.length, unique, stages: stat, basic: report.normal,

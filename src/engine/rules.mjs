@@ -1,7 +1,9 @@
 export const FORMULAS = "https://prts.wiki/w/游戏数据基础";
 export const TERMS = "https://prts.wiki/w/术语";
 export const FRAME_RULE = "https://prts.wiki/w/作战机制/sandbox#帧对齐机制对攻速的影响";
-export const COMBAT_FPS = 30;
+export const REGULATION_FRAME_RULE = "https://prts.wiki/w/卫戍协议/作战机制/Sandbox#帧率";
+export const COMBAT_FPS = 20;
+export const TRAINING_FPS = 30;
 export const EVENT = Object.freeze({
   DEPLOY: "deploy", ATTACK: "attack", HIT: "hit", DAMAGE: "damage", DEFEAT: "defeat",
   SKILL_START: "skillStart", SKILL_END: "skillEnd", TAKE_HIT: "takeHit", TICK: "tick",
@@ -49,33 +51,32 @@ export function attribute(base, mods = [], min = 0, max = Infinity) {
   return bound(((base + flat) * Math.max(0, 1 + rate) + finalFlat) * scale, min, max);
 }
 
-export function secondsToFrames(seconds) {
-  return Math.round(seconds * COMBAT_FPS + EPSILON);
+export function secondsToFrames(seconds, fps = COMBAT_FPS) {
+  return Math.round(seconds * fps + EPSILON);
 }
 
-export function frameTime(seconds) {
-  return secondsToFrames(seconds) / COMBAT_FPS;
+export function frameTime(seconds, fps = COMBAT_FPS) {
+  return secondsToFrames(seconds, fps) / fps;
 }
 
-export function frameAtOrAfter(seconds) {
-  return Math.ceil(seconds * COMBAT_FPS - EPSILON) / COMBAT_FPS;
+export function frameAtOrAfter(seconds, fps = COMBAT_FPS) {
+  return Math.ceil(seconds * fps - EPSILON) / fps;
 }
 
-export function attackTiming(base, speed, { minimumSpeed = 20, fixedFrames = 0, measuredFrames = 0 } = {}) {
+export function attackTiming(base, speed, { minimumSpeed = 20, fixedFrames = 0, measuredFrames = 0, fps = COMBAT_FPS } = {}) {
   const effectiveSpeed = bound(Math.max(speed, minimumSpeed), 10, 600);
   const cooldown = base * 100 / effectiveSpeed;
   const mode = fixedFrames ? "fixed" : measuredFrames ? "measured" : "attackSpeed";
-  const frames = Math.max(1, fixedFrames || measuredFrames || secondsToFrames(cooldown));
-  return { mode, base, effectiveSpeed, cooldown, frames, seconds: frames / COMBAT_FPS,
-    perSecond: COMBAT_FPS / frames };
+  const frames = Math.max(1, fixedFrames || measuredFrames || secondsToFrames(cooldown, fps));
+  return { mode, base, effectiveSpeed, cooldown, frames, fps, seconds: frames / fps, perSecond: fps / frames };
 }
 
 export function attackInterval(base, speed, minimumSpeed = 20) {
   return attackTiming(base, speed, { minimumSpeed }).seconds;
 }
 
-export function attacksInWindow(duration, firstAttack, everyFrames) {
-  const span = secondsToFrames(duration) - secondsToFrames(firstAttack);
+export function attacksInWindow(duration, firstAttack, everyFrames, fps = COMBAT_FPS) {
+  const span = secondsToFrames(duration, fps) - secondsToFrames(firstAttack, fps);
   return span > 0 ? Math.ceil(span / everyFrames) : 0;
 }
 
@@ -146,16 +147,25 @@ export function normalizeEnemy(data = {}) {
     frozenImmune: !!data.frozenImmune, sleepImmune: !!data.sleepImmune, fearImmune: !!data.fearImmune, immune: !!data.immune,
     weight: integerInput(data.weight, null, -10, 100), levitateImmune: !!data.levitateImmune,
     immuneType: Object.hasOwn(DAMAGE_LABELS, data.immuneType) && data.immuneType !== "injury" ? data.immuneType : "",
-    status: ["normal", "cold", "frozen", "stun", "fear", "palsy", "element", "burn", "dark", "sanity", "slow", "bind"].includes(data.status) ? data.status : "normal",
+    status: ["normal", "cold", "frozen", "stun", "fear", "palsy", "tremble", "element", "burn", "dark", "sanity", "slow", "bind"].includes(data.status) ? data.status : "normal",
     elementKind: ["burn", "dark", "sanity"].includes(data.status) ? data.status : null,
     elementActive: ["element", "burn", "dark", "sanity"].includes(data.status),
   };
 }
 
 export function normalizeAssumptions(data = {}) {
+  const fps = Number(data.fps) === TRAINING_FPS ? TRAINING_FPS : COMBAT_FPS;
   return {
+    fps,
     seconds: numberInput(data.seconds, 60, 1, 900),
     snapshot: numberInput(data.snapshot, 0, 0, 900),
+    degenFinalDelay: numberInput(data.degenFinalDelay, 0.3, 0.05, 3),
+    leiziTiles: integerInput(data.leiziTiles, 1, 1, 40),
+    leiziDirections: integerInput(data.leiziDirections, 1, 1, 3),
+    leiziCurrentHits: integerInput(data.leiziCurrentHits, 0, 0, 4),
+    leiziCurrentRepeats: integerInput(data.leiziCurrentRepeats, 1, 1, 6),
+    leiziOpeningStacks: !!data.leiziOpeningStacks,
+    aglnaGlideDelay: numberInput(data.aglnaGlideDelay, 0, 0, 1),
     deployAt: numberInput(data.deployAt, 0, 0, 900),
     enterAt: numberInput(data.enterAt, 0, 0, 900),
     firstAttack: numberInput(data.firstAttack, 0, 0, 30),
@@ -212,7 +222,7 @@ export function normalizeAssumptions(data = {}) {
     silverState: ["initial", "elite"].includes(data.silverState) ? data.silverState : "",
     silverStart: numberInput(data.silverStart, 0, 0, 900),
     silverFirstHit: numberInput(data.silverFirstHit, 0, 0, 48),
-    silverHitFrames: integerInput(data.silverHitFrames, 36, 1, 3600),
+    silverHitFrames: integerInput(data.silverHitFrames, secondsToFrames(1.2, fps), 1, 3600),
     silverTargets: integerInput(data.silverTargets, 0, 0, 24),
     kaltonBlocked: !!data.kaltonBlocked,
     morphIncomingDamage: numberInput(data.morphIncomingDamage, 0, 0, 1e7),
@@ -262,7 +272,8 @@ export function makeRandom(seed) {
 
 export const EPSILON = 1e-8;
 
-export function addDot(target, spec, time) {
+export function addDot(target, spec, time, fps = COMBAT_FPS) {
+  spec = { ...spec, every: Math.max(1, secondsToFrames(spec.every, fps)) / fps, duration: frameTime(spec.duration, fps) };
   if (!(spec.every > 0 && spec.duration > 0 && spec.cap > 0)) return;
   target.dots = target.dots.filter(dot => dot.end > time + EPSILON || dot.next <= time + EPSILON);
   const matching = target.dots.filter(dot => dot.key === spec.key);

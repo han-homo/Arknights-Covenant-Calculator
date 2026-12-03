@@ -117,7 +117,7 @@ try {
   assert.equal(await readText(".kpi b"), "882");
   assert.equal(await client.evaluate("document.querySelectorAll('canvas').length"), 1);
   assert.ok(await client.evaluate('document.querySelector(\'[data-path="config.operator"]\').querySelectorAll(\'optgroup[label^="自选候选"] option\').length > 10'));
-  assert.ok((await readText(".metrics")).includes("22 帧"));
+  assert.ok((await readText(".metrics")).includes("15 帧"));
   const readSkillHit = () => client.evaluate(`[...document.querySelectorAll(".metrics .metric")]
     .find(item => item.querySelector("span")?.textContent === "技能期间单次伤害").querySelector("b").textContent`);
   const summarySkillHit = () => readText("#output table tbody tr:nth-child(2) td:nth-child(2)");
@@ -128,17 +128,22 @@ try {
   await field("config.skill", "default");
   assert.equal(await readSkillHit(), "1,877.4");
   const normalDps = () => client.evaluate('document.querySelectorAll(".kpi b")[1].textContent');
-  assert.equal(await normalDps(), "773.18");
-  await field("config.normalFrames", 24);
+  assert.equal(await normalDps(), "756");
+  await field("config.normalFrames", 16);
   await poll(async () => (await normalDps()) === "708.75", "measured animation cycle");
-  assert.ok((await readText(".metrics")).includes("24 帧"));
+  assert.ok((await readText(".metrics")).includes("16 帧"));
   await route("details");
   for (const term of ["攻击帧数", "未取整帧", "实测覆盖", "每秒次数"]) assert.ok((await readText("#output")).includes(term));
   await route("single");
+  await field("env.assumptions.fps", "30");
+  await poll(async () => (await readText(".metrics")).includes("24 帧"), "preserve measured time in training mode");
+  assert.equal(await normalDps(), "708.75");
   await field("config.normalFrames", 0);
-  await poll(async () => (await normalDps()) === "773.18", "return to automatic frame alignment");
+  await poll(async () => (await normalDps()) === "773.18", "training frame alignment");
+  await field("env.assumptions.fps", "20");
+  await poll(async () => (await normalDps()) === "756", "leader frame alignment");
   await capture("desktop.png");
-  console.log("PASS 22-frame baseline, measured override and attack timing details");
+  console.log("PASS 20 Hz leader grid, 30 Hz training grid, and measured override");
   console.log("PASS desktop file URL with network offline; Graythroat ATK 882 and canvas visible");
 
   await field("env.bonds.preciShip.permanent", 0);
@@ -281,7 +286,7 @@ try {
   const phaseTiming = await client.evaluate(`[...document.querySelectorAll("#output table tbody tr")]
     .filter(row => ["技能前段", "过载"].includes(row.cells[0]?.textContent) && row.cells[1]?.textContent === "固定节奏")
     .map(row => row.cells[5]?.textContent)`);
-  assert.deepEqual(phaseTiming, ["80", "60"]);
+  assert.deepEqual(phaseTiming, ["53", "40"]);
   await route("single");
   await field("config.operator", "diy5.char_1035_wisdel");
   await field("config.skill", "skchr_wisdel_3");
@@ -454,6 +459,23 @@ try {
   await field("env.assumptions.kaltonContact", 1);
   await field("env.enemy.targets", 1);
   console.log("PASS splash positioning, Wisdel phases and target-based ally amplifiers");
+
+  for (const [id, name] of [
+    ["char_4116_blkkgt", "锏"], ["diy5.char_1043_leizi2", "司霆惊蛰"],
+    ["diy6.char_1015_aglna2", "予愿安洁莉娜"],
+  ]) {
+    await field("config.operator", id);
+    await poll(async () => (await readText(".hero-name")) === name, "current regulation operator " + name);
+    assert.ok(Number((await readKpi(2)).replace(/,/g, "")) > 0, name + " skill damage");
+    assert.ok(Number((await readKpi(3)).replace(/,/g, "")) > 0, name + " cycle damage");
+  }
+  await field("config.skill", "skchr_aglna2_2");
+  await route("details");
+  assert.match(await readText("#output"), /重力自定义/);
+  assert.match(await readText("#output"), /每秒次数为 20/);
+  await capture("regulation-20fps.png");
+  await route("single");
+  console.log("PASS Degenbrecher, Leizi the Thunderbringer and Angelina at 20 Hz");
 
   const skillPresetExamples = [
     ["char_4009_irene", "艾丽妮"], ["char_4026_vulpis", "忍冬"], ["char_4098_vvana", "薇薇安娜"],

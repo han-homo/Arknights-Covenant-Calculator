@@ -1,4 +1,4 @@
-import { EPSILON, COMBAT_FPS, frameTime } from "./rules.mjs";
+import { EPSILON, frameTime } from "./rules.mjs";
 
 const SARIA_SOURCE = "https://prts.wiki/w/塞雷娅";
 const CALCIFICATION = [
@@ -15,18 +15,18 @@ export function alliedAmplifiers(db, assumptions, charId) {
     Number.isFinite(s.params?.damage_scale) && s.params?.["weak[limit]"] > 0 && s.duration > 0);
   return {
     saria: calcification ? { name: "塞雷娅 · 钙质化", url: SARIA_SOURCE, level: a.sariaLevel,
-      scale: calcification[0], start: frameTime(a.sariaStart), duration: calcification[1], targets: a.sariaTargets } : null,
+      scale: calcification[0], start: frameTime(a.sariaStart, a.fps), duration: calcification[1], targets: a.sariaTargets } : null,
     silver: skill ? { name: "凛御银灰 · 胜利的远景", url: silver.source, level: skill.level,
       frail: skill.params.damage_scale - 1, duration: skill.duration, linger: skill.params["weak[limit]"],
-      start: frameTime(a.silverStart), first: frameTime(a.silverFirstHit), frames: a.silverHitFrames,
+      start: frameTime(a.silverStart, a.fps), first: frameTime(a.silverFirstHit, a.fps), frames: a.silverHitFrames,
       targets: a.silverTargets } : null,
   };
 }
 
 export function amplifierRows(ctx, index = 0) {
   const { saria, silver } = ctx.amplifiers;
-  const time = ctx.rt.theory ? frameTime(ctx.assumptions.snapshot) : ctx.time;
-  const present = ctx.rt.theory ? 0 : Math.max(frameTime(ctx.assumptions.enterAt), ctx.rt.targetBornAt ?? 0);
+  const time = ctx.rt.theory ? ctx.assumptions.snapshot : ctx.time;
+  const present = ctx.rt.theory ? 0 : Math.max(ctx.assumptions.enterAt, ctx.rt.targetBornAt ?? 0);
   const rows = [];
   const covered = effect => effect && time + EPSILON >= present && (!effect.targets || index < effect.targets);
   if (covered(saria) && time + EPSILON >= saria.start && time < saria.start + saria.duration - EPSILON)
@@ -34,7 +34,7 @@ export function amplifierRows(ctx, index = 0) {
   if (covered(silver)) {
     const first = silver.start + silver.first;
     const lastPossible = Math.min(time + EPSILON, silver.start + silver.duration - EPSILON);
-    const period = silver.frames / COMBAT_FPS;
+    const period = silver.frames / ctx.assumptions.fps;
     if (lastPossible >= first) {
       const lastHit = first + Math.floor((lastPossible - first) / period) * period;
       if (lastHit + EPSILON >= present && time < lastHit + silver.linger - EPSILON)

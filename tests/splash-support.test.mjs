@@ -56,7 +56,7 @@ test("Wisdel S2 overload can repeat a target and weights four individual mitigat
 
 test("Wisdel S2 front phase hits distinct main targets together and reports the delayed aftershocks", () => {
   const result = wisdel({ analysisMode: "timeline", enemy: { targets: 3 }, assumptions: {
-    splashLayout: "spread", hitGap: 1 / 30, seconds: 29,
+    splashLayout: "spread", hitGap: 1 / 20, seconds: 29,
   } });
   const { firstCast, firstActiveHit, log } = result.timeline;
   const firstAttack = log.find(e => e.event === "attack" && e.note === "饱和复仇" && e.t >= firstCast);
@@ -119,8 +119,8 @@ test("Amplification follows each target's coverage, includes independent arts hi
 
 test("SilverAsh S3 refreshes a two-second window only on the configured hit frames, including after the cast ends", () => {
   const result = run("char_180_amgoat", "none", { analysisMode: "timeline", enemy: { res: 20 }, assumptions: {
-    seconds: 50, silverState: "initial", silverFirstHit: 1, silverHitFrames: 92, sariaLevel: 7,
-  } }, { normalFrames: 30 });
+    seconds: 50, silverState: "initial", silverFirstHit: 1, silverHitFrames: 61, sariaLevel: 7,
+  } }, { normalFrames: 20 });
   const regular = result.normal.atk * .8;
   const hits = result.timeline.log.filter(e => e.note === "普通攻击" && e.event === "damage");
   close(hits.find(e => e.t === 0).amount, regular * 1.4);
@@ -128,8 +128,8 @@ test("SilverAsh S3 refreshes a two-second window only on the configured hit fram
   close(hits.find(e => e.t === 3).amount, regular * 1.4);
   close(hits.find(e => e.t === 22).amount, regular);
   const final = run("char_180_amgoat", "none", { analysisMode: "timeline", enemy: { res: 20 }, assumptions: {
-    seconds: 50, silverState: "elite", silverFirstHit: 47.5, silverHitFrames: 36,
-  } }, { normalFrames: 30 });
+    seconds: 50, silverState: "elite", silverFirstHit: 47.5, silverHitFrames: 24,
+  } }, { normalFrames: 20 });
   const amountAt = t => final.timeline.log.find(e => e.note === "普通攻击" && e.event === "damage" && e.t === t).amount;
   close(amountAt(47), regular);
   close(amountAt(48), regular * 1.25);

@@ -1,4 +1,4 @@
-import { secondsToFrames } from "./rules.mjs";
+import { COMBAT_FPS, secondsToFrames } from "./rules.mjs";
 import { priorityModules, prioritySkill } from "./priority.mjs";
 import { expandedModules, expandedOperators, expandedSkill } from "./season-output.mjs";
 import { additionalModules, additionalOperators, additionalSkill } from "./extended-output.mjs";
@@ -6,6 +6,7 @@ import { additionalModules, additionalOperators, additionalSkill } from "./exten
 import { specialistModules, specialistOperators, specialistSkill } from "./specialist-output.mjs";
 
 import { MORPHIS_MODULE, morphisSkill } from "./morphis.mjs";
+import { regulationOperators, regulationModules, regulationSkill } from "./regulation-output.mjs";
 
 const healBranches = new Set(["physician", "ringhealer", "healer", "wandermedic", "chainhealer", "bard"]);
 const artsBranches = new Set(["artsfghter", "corecaster", "splashcaster", "primcaster", "slower",
@@ -30,10 +31,10 @@ const modeledModuleFamilies = new Set([
 export function basicProfile(op) {
   const branch = op.branchId;
   const code = op.charId.split("_").at(-1);
-  const review = reviewedCharacters.has(code) || expandedOperators.has(code) || additionalOperators.has(code) || specialistOperators.has(code);
+  const review = reviewedCharacters.has(code) || regulationOperators.has(code) || expandedOperators.has(code) || additionalOperators.has(code) || specialistOperators.has(code);
   const dormant = branch === "librator" || branch === "phalanx" || code === "skadi2" || code === "monstr";
   const isHeal = !dormant && healBranches.has(branch);
-  const complex = compositionBranches.has(branch) && code !== "oxi" && !expandedOperators.has(code) && !specialistOperators.has(code);
+  const complex = compositionBranches.has(branch) && code !== "oxi" && !expandedOperators.has(code) && !specialistOperators.has(code) && !regulationOperators.has(code);
   const arts = artsBranches.has(branch) || op.profession === "术师";
   let type = arts ? "arts" : "physical";
   if (dormant) type = branch === "phalanx" ? "arts" : code === "skadi2" || code === "monstr" ? "true" : "physical";
@@ -49,10 +50,10 @@ export function basicProfile(op) {
 }
 
 export function canModelModule(module, level) {
-  return !module || module.id === MORPHIS_MODULE || priorityModules.has(module.id) || expandedModules.has(module.id) || additionalModules.has(module.id) || specialistModules.has(module.id) || (level === 1 && modeledModuleFamilies.has(module.id));
+  return !module || regulationModules.has(module.id) || module.id === MORPHIS_MODULE || priorityModules.has(module.id) || expandedModules.has(module.id) || additionalModules.has(module.id) || specialistModules.has(module.id) || (level === 1 && modeledModuleFamilies.has(module.id));
 }
 
-export function skillProfile(skill) {
+export function skillProfile(skill, fps = COMBAT_FPS, assumptions = {}, config = {}) {
   if (!skill) return { kind: "none", duration: 0 };
   const p = skill.params;
   const skillId = skill.id;
@@ -63,7 +64,7 @@ export function skillProfile(skill) {
   const strike = { ...buffs, kind: "strike", scale: p.atk_scale ?? 1, duration: 0 };
   const passive = { ...buffs, kind: "passive", duration: Math.max(0, skill.duration) };
   const unchanged = { kind: "instant", noDamage: true, duration: 0 };
-  const focused = prioritySkill(skill, buffs, strike) ?? expandedSkill(skill, buffs, strike) ?? additionalSkill(skill, buffs, strike) ?? specialistSkill(skill, buffs, strike) ?? morphisSkill(skill, buffs);
+  const focused = regulationSkill(skill, buffs, strike, fps, assumptions, config) ?? prioritySkill(skill, buffs, strike, fps) ?? expandedSkill(skill, buffs, strike) ?? additionalSkill(skill, buffs, strike) ?? specialistSkill(skill, buffs, strike) ?? morphisSkill(skill, buffs);
   if (focused) return focused;
   if (/^skcom_(?:atk_up|quickattack|magic_rage|def_up)\[\d\]$/.test(skillId)) return buffs;
   if (/^skcom_(?:charge_cost|heal_self)\[\d\]$/.test(skillId)) return unchanged;
@@ -118,15 +119,6 @@ export function skillProfile(skill) {
     case "skchr_thorns_3": return { ...buffs, kind: "doubleStage", rangedFull: true, second: {
       duration: Infinity, atkRate: p["thorns_s_3[b].atk"], aspd: p["thorns_s_3[b].attack_speed"],
     } };
-    case "skchr_blkkgt_1": return { ...strike, scale: p.atk_scale_s1, hits: 1, targets: p.max_target };
-    case "skchr_blkkgt_2": return { ...strike, scale: p.dot_scale, guaranteedCrit: true,
-      hitsBlocked: p["blkkgt_s_2[blocked].trig_cnt"], hits: p["blkkgt_s_2[not_blocked].trig_cnt"], targets: p.max_target };
-    case "skchr_blkkgt_3": return { ...buffs, kind: "sequence", stop: true, type: "physical", fixedFrames: secondsToFrames(p.d_hit_interval),
-      sequence: Array.from({ length: 11 }, (_, index) => ({
-        at: (index + 1) * p.d_hit_interval, scale: index === 10 ? p.e_atk_scale_end : p.d_atk_scale,
-        guaranteedCrit: index < 10,
-      })),
-      duration: 11 * p.d_hit_interval, targets: p.max_target };
     case "skchr_mlynar_1": return { ...buffs, attack: true, scale: p["attack@atk_scale"] };
     case "skchr_mlynar_3": return { ...buffs, attack: true, airborneAttack: true, liberatorFactor: p.trait_up,
       scale: p["attack@atk_scale"], targets: p["attack@max_target"], onHitTrue: p.atk_scale,
@@ -152,7 +144,7 @@ export function skillProfile(skill) {
       hitStatus: { kind: "stun", duration: p.stun, prob: 1 }, assumed: "船锚到达后按固定目标和持续可攻击估算" };
     case "skchr_skadi2_1": return { ...buffs, stop: true };
     case "skchr_skadi2_2": return { ...buffs, kind: "permanent", atkRate: 0, defRate: 0, stop: true };
-    case "skchr_skadi2_3": return { ...buffs, atkRate: 0, stop: true, fixedFrames: secondsToFrames(1),
+    case "skchr_skadi2_3": return { ...buffs, atkRate: 0, stop: true, fixedFrames: secondsToFrames(1, fps),
       tick: { every: 1, scale: p.atk_scale, type: "true", hits: 1, targets: "all", nonAttack: true },
       assumed: "浊心斯卡蒂周围敌人持续在范围内，海嗣重叠由战斗参数指定" };
     case "skchr_monstr_1": return unchanged;

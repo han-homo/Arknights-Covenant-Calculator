@@ -1,4 +1,4 @@
-import { COMBAT_FPS, EPSILON, EVENT, frameTime, modifier, secondsToFrames } from "./rules.mjs";
+import { EPSILON, EVENT, frameTime, modifier, secondsToFrames } from "./rules.mjs";
 
 export const priorityModules = new Set([
   "uniequip_002_acrbot", "uniequip_002_amgoat", "uniequip_003_amgoat",
@@ -6,7 +6,7 @@ export const priorityModules = new Set([
   "uniequip_002_logos", "uniequip_003_logos", "uniequip_002_wisdel", "uniequip_002_chen3",
 ]);
 
-export function prioritySkill(skill, buffs, strike) {
+export function prioritySkill(skill, buffs, strike, fps) {
   const p = skill.params;
   switch (skill.id) {
     case "skchr_acrbot_1": return { ...buffs,
@@ -14,13 +14,13 @@ export function prioritySkill(skill, buffs, strike) {
     case "skchr_logos_1": return { ...buffs, kind: "permanent", executeScale: p["attack@kill_atk_scale"],
       assumed: "殁亡的静态值取持续攻击；处决与转伤仅在开启有限血量的时间轴中估算" };
     case "skchr_logos_2": return { ...buffs, stop: true, script: "channel",
-      fixedFrames: secondsToFrames(p["attack@cooldown"]), resFlat: p.magic_resistance,
+      fixedFrames: secondsToFrames(p["attack@cooldown"], fps), resFlat: p.magic_resistance,
       pulseBase: p["attack@atk_scale_base"], pulseStep: p["attack@atk_scale_delta"],
       pulseCap: p["attack@max_stack_cnt"],
       assumed: "提喻按锁定后每 0.5 秒命中，同一目标叠层；时间轴击倒换锁，未模拟控制打断" };
     case "skchr_archet_1": return { ...strike, targets: p.max_target, sideScale: p.atk_scale_2 };
     case "skchr_archet_2": return { ...strike, kind: "instant", hits: p.times, targets: p.times,
-      cascade: true, hitEvery: 0.15, impactWindow: frameTime((p.times - 1) * 0.15),
+      cascade: true, hitEvery: 0.15, impactWindow: frameTime((p.times - 1) * 0.15, fps),
       assumed: "箭矢·追猎按目标相邻且均可弹射估算，技能 DPS 为首末段命中间的爆发速率" };
     case "skchr_archet_3": return { ...buffs, hits: p["attack@times"], targets: p["attack@max_target"] };
     case "skchr_mlynar_2": return { ...buffs, attack: true, hits: 2, scale: p["attack@atk_scale"],
@@ -36,7 +36,7 @@ export function prioritySkill(skill, buffs, strike) {
       stackAtk: p.atk, stackDef: p.def, stackCap: p.max_stack_cnt, stackTime: p.stack_duration,
       assumed: "阂断骤雪按受击间隔估算反击。静态计入单层增攻，重叠层数由时间轴处理" };
     case "skchr_oxi_3": return { ...buffs, stop: true, script: "waves", targets: "all", airborneAttack: true,
-      fixedFrames: secondsToFrames(p.normal_interval), overloadFrames: secondsToFrames(p.overload_interval),
+      fixedFrames: secondsToFrames(p.normal_interval, fps), overloadFrames: secondsToFrames(p.overload_interval, fps),
       scale: p.heatwave_atk_scale, repeatScale: p.same_wave_repeat_damage_scale,
       assumed: "日冕重烈按两阶段固定发射间隔、每波设定命中数估算，省略场地寻路和飞行时间" };
     case "skchr_chen3_1": return { ...buffs, hits: 2 };
@@ -53,27 +53,27 @@ export function prioritySkill(skill, buffs, strike) {
 
 export function priorityDuration(frame) {
   const { model, interval, assumption } = frame;
-  if (model.script === "ammo") return frameTime(assumption.firstAttack) + (model.ammo - 1) * interval;
-  if (model.script === "slashes") return frameTime(model.duration + model.slashCount * model.slashEvery);
+  if (model.script === "ammo") return frameTime(assumption.firstAttack, assumption.fps) + (model.ammo - 1) * interval;
+  if (model.script === "slashes") return frameTime(model.duration + model.slashCount * model.slashEvery, assumption.fps);
   return model.duration;
 }
 
 export function priorityImpacts(frame) {
   const { model, interval, assumption, source } = frame;
   switch (model.script) {
-    case "channel": return Array.from({ length: Math.floor(secondsToFrames(model.duration) / model.fixedFrames) }, (_, i) => ({
-      at: (i + 1) * model.fixedFrames / COMBAT_FPS, hits: 1, scale: channelScale(model, i),
+    case "channel": return Array.from({ length: Math.floor(secondsToFrames(model.duration, assumption.fps) / model.fixedFrames) }, (_, i) => ({
+      at: (i + 1) * model.fixedFrames / assumption.fps, hits: 1, scale: channelScale(model, i),
       label: source.name,
     }));
     case "ammo": return Array.from({ length: model.ammo }, (_, i) => ({
-      at: frameTime(assumption.firstAttack) + i * interval, hits: model.hits ?? 1, label: source.name,
+      at: frameTime(assumption.firstAttack, assumption.fps) + i * interval, hits: model.hits ?? 1, label: source.name,
     }));
     case "waves": {
-      const half = secondsToFrames(model.duration / 2);
+      const half = secondsToFrames(model.duration / 2, assumption.fps);
       const first = Math.floor(half / model.fixedFrames);
       const second = Math.floor(half / model.overloadFrames);
       return Array.from({ length: first + second }, (_, i) => ({
-        at: (i < first ? (i + 1) * model.fixedFrames : half + (i - first + 1) * model.overloadFrames) / COMBAT_FPS,
+        at: (i < first ? (i + 1) * model.fixedFrames : half + (i - first + 1) * model.overloadFrames) / assumption.fps,
         hits: assumption.waveHits, scale: model.scale, repeatScale: model.repeatScale,
         precomputed: true, burnWave: true, type: "arts", label: source.name, nonAttack: true,
       }));
