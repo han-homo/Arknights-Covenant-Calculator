@@ -6,6 +6,7 @@ import { action, cardTitle, checkbox, environmentCards, fold, html, icon, operat
 import { singlePage, comparisonPage, rankingPage, equipmentPage, rankControls } from "./results.mjs";
 import { detailPage, dataPage } from "./inspect.mjs";
 import { stackPage, stackSidebar } from "./stacks.mjs";
+import { stackBoardAction } from "./stack-board.mjs";
 import { cleanStackUnit } from "../engine/stack-traits.mjs";
 
 const seasonData = JSON.parse(document.getElementById("season-data").textContent);
@@ -136,10 +137,10 @@ function drawLayout() {
   const [title, copy] = headings[ui.tab];
   const mode = ["rank", "data", "stacks"].includes(ui.tab) ? "" :
     segment([["static", "静态理论"], ["timeline", "时间轴估算"]], "env.analysisMode", ui.env.analysisMode);
-  const mobileJump = ui.tab === "single" ? action("配置参数", "jump-settings", "", "small mobile-jump", "settings") : "";
+  const mobileJump = ["single", "stacks"].includes(ui.tab) ? action("配置参数", "jump-settings", "", "small mobile-jump", "settings") : "";
   heading.innerHTML = "<div><h1>" + html(title) + "</h1><p>" + html(copy) + "</p></div>" + '<div class="inline-controls">' + mode + mobileJump + "</div>";
   workspace.innerHTML = ui.tab === "data" ? '<div class="stack" id="output"></div>' :
-    '<div class="layout"><aside class="side" aria-label="配置">' + sidebarMarkup() +
+    '<div class="layout' + (ui.tab === "stacks" ? " stacks-layout" : "") + '"><aside class="side" aria-label="配置">' + sidebarMarkup() +
     '</aside><div class="stack" id="output"></div></div>';
   restoreFolds(workspace);
   drawResults();
@@ -193,6 +194,9 @@ function handleChangedPath(path, value) {
     a.silverHitFrames = rescaleFrames(a.silverHitFrames, a.fps, value);
   }
   assign(path, value);
+  if (["stackView.boardOperator", "stackView.boardPhase", "stackView.boardFacing"].includes(path))
+    ui.stackView.boardSelected = "";
+  if (path === "env.stackPlan.boardOnly" && value) ui.env.bondMode = "lineup";
   const isOperatorConfig = parent === "config" || parent.endsWith(".config");
   if (key === "skill" && isOperatorConfig) getValue(parent).skillFrames = 0;
   if (["operator", "state"].includes(key) && isOperatorConfig) {
@@ -228,7 +232,7 @@ function refreshBondIndicators() {
   const equipment = equippedOperator(op, ui.config.state, ui.config.equipment, db);
   const lead = ["single", "details", "equipment", "stacks"].includes(ui.tab) ? { op, stateKey: ui.config.state,
     equipment, bondIds: associatedBonds(state, equipment) } : null;
-  const view = resolveBonds(db, ui.env, lead).view;
+  const view = resolveBonds(db, ui.env, lead, { boardPreview: ui.tab === "stacks" }).view;
   for (const node of root.querySelectorAll("[data-bond]")) {
     if (!node.querySelector('[data-path^="env.bonds"]')) continue;
     const row = view[node.dataset.bond];
@@ -332,6 +336,19 @@ function doAction(name, value) {
           list.push({ operator: value, state: ui.stackView.phase, bench: false, equipment: [], ...cleanStackUnit() });
       });
       break;
+    case "stack-board-tile":
+    case "stack-board-new":
+    case "stack-board-reserve":
+    case "stack-board-agile": {
+      const message = stackBoardAction(db, ui, name, value);
+      if (message) { toast(message); break; }
+      persistUI(ui);
+      drawLayout();
+      if (name === "stack-board-tile")
+        Array.from(document.querySelectorAll('[data-action="stack-board-tile"]'))
+          .find(tile => tile.dataset.value === value)?.focus({ preventScroll: true });
+      break;
+    }
     case "remove-lineup": changeArray(path + ".lineup", list => list.splice(Number(item), 1)); break;
     case "add-external":
       changeArray(path + ".external", list => {
@@ -379,8 +396,8 @@ document.addEventListener("input", event => {
   const element = event.target;
   const path = element.dataset.path;
   if (!path || element.tagName !== "INPUT" || element.type === "checkbox") return;
-  if (element.type === "number" && (element.value === "" || element.validity.badInput)) return;
-  assign(path, element.type === "number" ? element.valueAsNumber : element.value);
+  if (element.type === "number" && (element.validity.badInput || element.value === "" && !path.includes(".stackLimits."))) return;
+  assign(path, element.type === "number" && element.value !== "" ? element.valueAsNumber : element.value);
   if (path === "rank.levels" || path === "rank.count") ui.rank.page = 0;
   if (path === "dataView.query") { ui.dataView.page = 0; ui.dataView.picked = ""; }
   persistUI(ui);

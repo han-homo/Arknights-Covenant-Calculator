@@ -39,6 +39,35 @@ button, input, select { font: inherit; }
 a { color: var(--mint-quiet); text-underline-offset: .2em; }
 button, summary, select { cursor: pointer; }
 :focus-visible { outline: 2px solid var(--mint); outline-offset: 3px; }
+.board-maximum { color: var(--muted); font-size: .79rem; text-align: right; }
+.board-maximum strong { color: var(--mint-quiet); font-size: .94rem; font-variant-numeric: tabular-nums; }
+.board-grid { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 5px; }
+.board-tile {
+  min-height: clamp(52px, 8vw, 76px); min-width: 0; padding: 5px 4px;
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px;
+  border: 1px solid var(--line); border-radius: 7px; background: var(--field);
+  color: var(--muted); text-align: center; font-size: .78rem; line-height: 1.15;
+}
+.board-tile:hover { border-color: var(--mint); }
+.board-tile.occupied { background: var(--mint-dim); border-color: #32675d; color: var(--text); }
+.board-tile[aria-pressed="true"] { border-color: var(--mint); box-shadow: inset 0 0 0 1px var(--mint); }
+.board-tile.facing { border-color: var(--warn); border-style: dashed; }
+.board-tile strong { max-width: 100%; overflow-wrap: anywhere; }
+.board-tile-meta { display: flex; width: 100%; align-items: center; justify-content: space-between; color: var(--mint-quiet); }
+.board-tile-meta span, .board-tile-state { font-size: .65rem; font-variant-numeric: tabular-nums; }
+.board-tile-meta b { font-size: 1.05rem; line-height: .85; }
+.board-instructions, .board-footer, .board-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.board-instructions, .board-footer { justify-content: space-between; margin: 10px 0; }
+.board-footer { margin-bottom: 0; }
+.board-editor { display: grid; gap: 9px; border-top: 1px solid var(--line); padding-top: 11px; margin-top: 11px; }
+.stack-totals { display: inline-flex; align-items: center; gap: 9px; margin: 0 0 8px; padding: 6px 9px; background: var(--inset); border: 1px solid var(--line); border-radius: 8px; }
+.stack-totals span { color: var(--muted); font-size: .79rem; }
+.stack-totals strong { color: var(--mint-quiet); font-size: clamp(1.05rem, 2.6vw, 1.42rem); font-variant-numeric: tabular-nums; }
+@media (max-width: 760px) {
+  .stacks-layout > #output { grid-row: 1; }
+  .board-grid { gap: 3px; }
+  .board-tile { font-size: .71rem; padding-inline: 2px; }
+}
 h1, h2, h3, p { margin: 0; }
 h1 { font-size: clamp(1.62rem, 3vw, 2.14rem); line-height: 1.35; letter-spacing: .015em; }
 h2 { font-size: 1.095rem; line-height: 1.45; font-weight: 650; }
@@ -621,16 +650,20 @@ const stackDirections = { right: [1, 0], left: [-1, 0], up: [0, -1], down: [0, 1
 const stackSplit = ids => typeof ids === "string" ? ids.split(",").filter(Boolean) : [];
 const stackCount = (n, fallback = 0) => integerInput(n, fallback, 0, 1000);
 
+function stackPoint(value) {
+  return /^\s*(-?\d{1,2})\s*[,，]\s*(-?\d{1,2})\s*$/.exec(typeof value === "string" ? value : "")?.slice(1).map(Number) ?? null;
+}
+
 function cleanStackUnit(data = {}) {
-  const events = Object.fromEntries(Object.keys(stackEvents).flatMap(key =>
-    data.stackEvents?.[key] == null ? [] : [[key, stackCount(data.stackEvents[key])]]));
-  return { stackEvents: events,
+  const cleanCounts = input => Object.fromEntries(Object.keys(stackEvents).flatMap(key =>
+    input?.[key] == null || input[key] === "" ? [] : [[key, stackCount(input[key])]]));
+  return { stackEvents: cleanCounts(data.stackEvents), stackLimits: cleanCounts(data.stackLimits),
     stackPos: typeof data.stackPos === "string" ? data.stackPos.slice(0, 24) : "",
     stackFacing: Object.hasOwn(stackDirections, data.stackFacing) ? data.stackFacing : "right" };
 }
 
 function normalizeStackPlan(data = {}) {
-  return { apply: !!data.apply, prep: data.prep !== false, nextPrep: !!data.nextPrep, bonusAfterCap: !!data.bonusAfterCap,
+  return { apply: !!data.apply, boardOnly: !!data.boardOnly, basis: data.basis === "maximum" ? "maximum" : "current", prep: data.prep !== false, nextPrep: !!data.nextPrep, bonusAfterCap: !!data.bonusAfterCap,
     flatFirst: !!data.flatFirst, rounding: ["floor", "round", "ceil"].includes(data.rounding) ? data.rounding : "floor",
     shopLevel: integerInput(data.shopLevel, 1, 1, 6), refreshes: stackCount(data.refreshes),
     obtained: stackCount(data.obtained), spent: stackCount(data.spent), survivors: integerInput(data.survivors, 0, 0, 26),
@@ -676,8 +709,8 @@ function stackCatalogue(db, phase = "initial") {
 
 function stackPlanUnit(unit) {
   const input = cleanStackUnit(unit.input ?? {});
-  const point = /^\s*(-?\d{1,2})\s*[,，]\s*(-?\d{1,2})\s*$/.exec(input.stackPos)?.slice(1).map(Number);
-  return { ...unit, events: { deploy: 1, ...input.stackEvents }, point: unit.bench ? null : point,
+  return { ...unit, events: { deploy: 1, ...input.stackEvents }, limits: input.stackLimits,
+    point: unit.bench ? null : stackPoint(input.stackPos),
     facing: stackDirections[input.stackFacing], traits: unit.record.traits.filter(stackTraitKind) };
 }
 
@@ -702,7 +735,8 @@ function usableStackEvents(unit, units) {
   }
   if (unit.ids.has("ursusShip") || units.some(other => other.traits.some(t => t.params.check_bond_id && unit.ids.has(t.params.check_bond_id))))
     keys.add("kills");
-  if (units.some(other => other.traits.some(t => t.id.startsWith("garrison_122_")))) keys.add("casts");
+  if (!unit.bench && units.some(other => !other.bench && other.key !== unit.key &&
+    (!unit.point || stackFront(other, unit)) && other.traits.some(t => t.id.startsWith("garrison_122_")))) keys.add("casts");
   if (unit.equipment.some(gear => gear.effects.some(part => part.params.temp_stack_count_add))) keys.add("gearHits");
   if (units.some(other => other.traits.some(t => t.effectType.includes("PRICE")))) keys.add("sale");
   return [...keys];
@@ -738,7 +772,7 @@ function settleStackPhases(ctx, sources) {
     if (upgrading) acquisitions.set(key, seen + uses);
     const note = [uses > count ? "投资人将 " + count + " 次获得扩为 " + uses + " 次特质触发" : "", upgrading ? "逐次递增" : ""]
       .filter(Boolean).join(" · ");
-    emit(donor, trait, ids, "获得", { receiver: unit.name, uses, per, permanent, note }, false);
+    emit(donor, trait, ids, "获得", { receiver: unit.name, receiverKey: unit.key, uses, per, permanent, note }, false);
   }
 
   function prepare(unit, trait, stage, donor = unit) {
@@ -776,14 +810,14 @@ function settleStackPhases(ctx, sources) {
       for (const receiver of [unit, adjacent].filter(Boolean)) {
         const sale = effect.endsWith("SELL_PRICE");
         const amount = sale ? (receiver.events.sale ?? 0) * p.multi : p.count;
-        emit(donor, trait, [...receiver.ids], stage, { receiver: receiver.name, uses, per: amount, permanent: amount,
+        emit(donor, trait, [...receiver.ids], stage, { receiver: receiver.name, receiverKey: receiver.key, uses, per: amount, permanent: amount,
           note: sale && receiver.events.sale == null ? "未录入售价" : "" });
       }
       return;
     }
     if (effect === "SERVER_ADD_BOND_IN_HAND") {
       for (const receiver of reserve)
-        emit(donor, trait, [...receiver.ids], stage, { receiver: receiver.name, uses, per, permanent: per });
+        emit(donor, trait, [...receiver.ids], stage, { receiver: receiver.name, receiverKey: receiver.key, uses, per, permanent: per });
       if (!reserve.length) push(donor, trait, "", stage, { note: "整备区无干员" });
       return;
     }
@@ -841,19 +875,23 @@ function capTargets(giver, field, p) {
     Math.max(...giver.point.map((coord, axis) => Math.abs(coord - receiver.point[axis]))) === 1);
 }
 
-function calculateStackPlan(bonds, rawUnits, config, strategy) {
+function calculateStackPlan(bonds, rawUnits, config, strategy, { maximum = false } = {}) {
   const plan = normalizeStackPlan(config);
   const units = rawUnits.map(stackPlanUnit);
-  const field = units.filter(u => !u.bench);
+  const field = units.filter(u => !u.bench && (!plan.boardOnly || u.point));
   const reserve = units.filter(u => u.bench);
   const rows = [];
   const warnings = [];
+  const uncertain = new Set();
   const totals = Object.fromEntries(Object.values(bonds).map(b => [b.id, { permanent: b.permanent, temporary: b.temporary }]));
   const boosts = new Map(field.map(u => [u.key, { caps: new Map(), grant: null, extra: null }]));
-  const sources = units.flatMap(unit => unit.traits.map(trait => ({ unit, trait, kind: stackTraitKind(trait) })));
+  const sources = units.filter(unit => unit.bench || !plan.boardOnly || unit.point)
+    .flatMap(unit => unit.traits.map(trait => ({ unit, trait, kind: stackTraitKind(trait) })));
   const push = (unit, trait, bond, stage, data = {}) => rows.push({
-    unit: unit.name, key: unit.key, receiver: data.receiver ?? unit.name, trait: trait.id, text: trait.text,
+    unit: unit.name, key: unit.key, receiver: data.receiver ?? unit.name, receiverKey: data.receiverKey ?? unit.key,
+    trait: trait.id, text: trait.text,
     bond, stage, source: trait.source ?? STACK_SOURCE, uses: data.uses ?? 0, per: data.per ?? null,
+    event: data.event ?? "", required: data.required ?? null,
     baseCap: data.baseCap ?? null, cap: data.cap ?? null, permanent: data.permanent ?? 0,
     temporary: data.temporary ?? 0, extra: data.extra ?? 0, note: data.note ?? "",
   });
@@ -865,6 +903,7 @@ function calculateStackPlan(bonds, rawUnits, config, strategy) {
     for (const id of new Set(ids)) {
       if (!bonds[id]) continue;
       const applies = bonds[id].stackable && (!requiresActive || bonds[id].active);
+      if (applies && data.pending) uncertain.add(id);
       const entry = applies ? data : { ...data, permanent: 0, temporary: 0, extra: 0,
         note: bonds[id].stackable ? "盟约未激活" : "该盟约无计入输出的层数" };
       totals[id].permanent += entry.permanent ?? 0;
@@ -895,7 +934,7 @@ function calculateStackPlan(bonds, rawUnits, config, strategy) {
       }
       if (kind === "extra" && stronger(target.extra, effect, "extra_cnt")) target.extra = { unit, effect };
       if (kind === "grant" && stronger(target.grant, effect, "bond_add_count")) target.grant = { unit, effect };
-      push(unit, trait, "", "战斗增幅", { receiver: receiver.name,
+      push(unit, trait, "", "战斗增幅", { receiver: receiver.name, receiverKey: receiver.key,
         per: effect.params.extra_cnt ?? effect.params.bond_add_count ?? p.max_add,
         baseCap: effect.params.max_add_count_per_battle ?? null,
         note: p.max_factor ? "战斗上限 +" + Math.round(p.max_factor * 100) + "%" :
@@ -905,7 +944,7 @@ function calculateStackPlan(bonds, rawUnits, config, strategy) {
 
   const finish = settleStackPhases({ plan, bonds, totals, field, reserve, emit, push, warnPosition, warnings }, sources);
 
-  function battle(unit, trait, donor = unit, linkedUses) {
+  function battleRule(unit, trait) {
     const p = trait.params;
     const link = boosts.get(unit.key) ?? { caps: new Map(), extra: null };
     const capMods = [...link.caps.values()];
@@ -915,22 +954,41 @@ function calculateStackPlan(bonds, rawUnits, config, strategy) {
     const rawCap = (plan.flatFirst ? baseCap + flat : baseCap) * (1 + rate) + (plan.flatFirst ? 0 : flat);
     const cap = baseCap == null ? null : Math[plan.rounding](Number(rawCap.toFixed(9)));
     const event = stackBattleEvent(p);
-    const count = linkedUses ?? (event === "start" ? 1 : unit.events[event] ?? 0);
     const every = p.kill_count ?? p.check_cnt ?? 1;
-    const uses = Math.floor(count / every);
     const per = p.bond_add_count ?? p.temp_stack_count_add ?? 0;
-    const base = Math.min(cap ?? Infinity, uses * per);
-    const extraUses = plan.bonusAfterCap ? uses : Math.min(uses, Math.ceil(base / (per || 1)));
     const adjacent = p.bond_type === "bond_allinrange" ? field.find(other => stackFront(unit, other, -1)) : null;
     if (p.bond_type === "bond_allinrange") warnPosition(unit);
     const ids = p.bond_type === "bond_allinrange" ? [...(adjacent?.ids ?? [])] :
       p.bond_id ? stackSplit(p.bond_id) : [...unit.ids];
-    emit(donor, trait, ids, "战斗", { uses, per, baseCap, cap, receiver: adjacent?.name ?? unit.name,
+    const required = cap != null && per > 0 && event !== "start" ? Math.ceil(cap / per) * every : null;
+    return { event, every, per, cap, baseCap, required, ids, recipient: adjacent ?? unit, link };
+  }
+
+  const needs = new Map();
+  function battleCount(unit, event) {
+    if (event === "start") return 1;
+    const input = unit.events[event] ?? 0;
+    if (!maximum) return input;
+    const limit = unit.limits[event];
+    return limit == null ? Math.max(input, needs.get(unit.key)?.[event] ?? 0) : Math.max(input, limit);
+  }
+
+  function battle(unit, trait, donor = unit, linkedUses) {
+    const p = trait.params;
+    const { event, every, per, cap, baseCap, required, ids, recipient, link } = battleRule(unit, trait);
+    const count = linkedUses ?? battleCount(unit, event);
+    const uses = Math.floor(count / every);
+    const base = Math.min(cap ?? Infinity, uses * per);
+    const extraUses = plan.bonusAfterCap ? uses : Math.min(uses, Math.ceil(base / (per || 1)));
+    const pending = maximum && linkedUses == null && event && event !== "start" && unit.limits[event] == null &&
+      (cap == null || Boolean(plan.bonusAfterCap && link.extra));
+    emit(donor, trait, ids, "战斗", { uses, per, baseCap, cap, event, required, pending,
+      receiver: recipient.name, receiverKey: recipient.key,
       permanent: p.bond_add_as_tmp ? 0 : base, temporary: p.bond_add_as_tmp ? base : 0,
-      note: every > 1 ? "按黑板每 " + every + " 次触发" : "" });
+      note: pending ? "需填写本轮事件次数上限" : every > 1 ? "按黑板每 " + every + " 次触发" : "" });
     if (link.extra && extraUses > 0) {
       const bonus = extraUses * link.extra.effect.params.extra_cnt;
-      emit(link.extra.unit, link.extra.effect, ids, "战斗额外", { receiver: unit.name, uses: extraUses,
+      emit(link.extra.unit, link.extra.effect, ids, "战斗额外", { receiver: unit.name, receiverKey: unit.key, uses: extraUses,
         per: link.extra.effect.params.extra_cnt, permanent: p.bond_add_as_tmp ? 0 : bonus,
         temporary: p.bond_add_as_tmp ? bonus : 0, extra: bonus, note: "与基础计数独立" });
     }
@@ -943,6 +1001,28 @@ function calculateStackPlan(bonds, rawUnits, config, strategy) {
   }
 
   const globalGrants = sources.filter(row => row.kind === "grant" && !row.unit.bench && row.trait.params.check_bond_id);
+  const jobs = [];
+  for (const unit of field) {
+    for (const trait of unit.traits.filter(t => stackTraitKind(t) === "battle")) jobs.push({ unit, trait });
+    const grant = boosts.get(unit.key).grant;
+    if (grant) jobs.push({ unit, trait: grant.effect, donor: grant.unit });
+    for (const { unit: giver, trait } of globalGrants)
+      if (unit.ids.has(trait.params.check_bond_id)) jobs.push({ unit, trait: trait.recipientTrait, donor: giver });
+    for (const gear of unit.equipment) for (const part of gear.effects) {
+      const p = part.params;
+      if (p.temp_stack_count_add) jobs.push({ unit, trait: { id: gear.id, text: gear.name, source: gear.source, params: {
+        ...p, bond_add_as_tmp: 1, max_add_count_per_battle: p.temp_stack_count_max,
+      } } });
+    }
+  }
+  if (maximum) for (const { unit, trait } of jobs) {
+    const rule = battleRule(unit, trait);
+    if (rule.required != null && rule.ids.some(id => bonds[id]?.active && bonds[id].stackable)) {
+      const limits = needs.get(unit.key) ?? {};
+      limits[rule.event] = Math.max(limits[rule.event] ?? 0, rule.required);
+      needs.set(unit.key, limits);
+    }
+  }
   const ursus = bonds.ursusShip;
   const ursusMod = sources.filter(row => row.kind === "ursus" && !row.unit.bench)
     .sort((a, b) => b.trait.params.ex_bond_cnt - a.trait.params.ex_bond_cnt)[0];
@@ -950,41 +1030,41 @@ function calculateStackPlan(bonds, rawUnits, config, strategy) {
     const p = ursus.effects[0].params;
     const powered = ursus.phaseCount >= p.power_bond_char_cnt;
     const per = powered ? p["temp_bond_stack_cnt[power]"] : p.temp_bond_stack_cnt;
-    const uses = unit.events.kills ?? 0;
+    const uses = battleCount(unit, "kills");
+    const pending = maximum && unit.limits.kills == null;
     const extra = ursusMod?.trait.params[powered ? "ex_bond_cnt[power]" : "ex_bond_cnt"] ?? 0;
-    if (uses) {
-      emit(unit, { id: ursus.id, text: "乌萨斯盟约击倒叠层", source: ursus.source }, [ursus.id], "战斗", { uses, per, temporary: uses * per });
-      if (extra) emit(ursusMod.unit, ursusMod.trait, [ursus.id], "战斗额外", { receiver: unit.name, uses, per: extra, temporary: uses * extra, extra: uses * extra });
+    if (uses || pending) {
+      emit(unit, { id: ursus.id, text: "乌萨斯盟约击倒叠层", source: ursus.source }, [ursus.id], "战斗", { uses, per, temporary: uses * per, pending,
+        note: pending ? "需填写本轮击倒上限" : "" });
+      if (extra) emit(ursusMod.unit, ursusMod.trait, [ursus.id], "战斗额外",
+        { receiver: unit.name, receiverKey: unit.key, uses, per: extra, temporary: uses * extra, extra: uses * extra });
     }
   }
-  for (const unit of field) {
-    for (const trait of unit.traits.filter(t => stackTraitKind(t) === "battle")) battle(unit, trait);
-    const grant = boosts.get(unit.key).grant;
-    if (grant) battle(unit, grant.effect, grant.unit);
-    for (const { unit: giver, trait } of globalGrants)
-      if (unit.ids.has(trait.params.check_bond_id)) battle(unit, trait.recipientTrait, giver);
-    for (const gear of unit.equipment) for (const part of gear.effects) {
-      const p = part.params;
-      if (p.temp_stack_count_add) battle(unit, { id: gear.id, text: gear.name, source: gear.source, params: {
-        ...p, bond_add_as_tmp: 1, max_add_count_per_battle: p.temp_stack_count_max,
-      } });
-    }
-  }
+  for (const { unit, trait, donor } of jobs) battle(unit, trait, donor);
   if (strategy?.id === "band_takecare") {
     const per = strategy.effects[0].params.layer + Number(plan.shopLevel >= 3) + Number(plan.shopLevel >= 5);
     const giver = { name: strategy.name + " · 重点监护", key: strategy.id };
-    for (const unit of field) {
-      const chance = 1 / field.filter(other => other.tier === unit.tier).length;
-      emit(giver, { id: strategy.id, text: strategy.description, source: strategy.source }, [...unit.ids], "开战策略",
-        { receiver: unit.name, uses: chance, per, permanent: chance * per, note: "同等阶内等概率的期望" });
+    const trait = { id: strategy.id, text: strategy.description, source: strategy.source };
+    const eligible = unit => [...unit.ids].filter(id => bonds[id]?.active && bonds[id].stackable).length;
+    for (const group of Map.groupBy(field, unit => unit.tier).values()) {
+      const recipients = maximum ? [group.reduce((best, unit) => eligible(unit) > eligible(best) ? unit : best)] : group;
+      for (const unit of recipients) {
+        const uses = maximum ? 1 : 1 / group.length;
+        emit(giver, trait, [...unit.ids], "开战策略", { receiver: unit.name, receiverKey: unit.key, uses, per, permanent: uses * per,
+          note: maximum ? "每阶择一，按全盟约合计最高的随机结果" : "同等阶内等概率的期望" });
+      }
     }
   }
   finish();
-  return { totals, rows, units, warnings: [...new Set(warnings)] };
+  const gains = {};
+  for (const row of rows) if (row.bond && row.permanent + row.temporary > 0)
+    gains[row.bond] = (gains[row.bond] ?? 0) + row.permanent + row.temporary;
+  return { totals, gains, uncertain, rows, units, warnings: [...new Set(warnings)] };
 }
 
 
 // engine/season.mjs
+
 
 
 const SEASON_RECORD = "https://prts.wiki/w/卫戍协议·规程/PRTS盟约记录";
@@ -1039,14 +1119,16 @@ function associatedBonds(state, equipment) {
   return new Set(ids);
 }
 
-function resolveBonds(db, env, lead, { stackPreview = false } = {}) {
+function resolveBonds(db, env, lead, { stackPreview = false, boardPreview = false } = {}) {
   const chosen = env.bonds ?? {};
   const mode = db.modes.find(row => row.id === env.difficulty);
   const banned = id => !!mode && (mode.inactiveBonds.includes(id) ||
     (mode.activeBonds.length && !mode.activeBonds.includes(id)));
   const units = [];
   const stackApplied = !!env.stackPlan?.apply;
-  if (env.bondMode === "lineup" || stackApplied || stackPreview) {
+  const useBoard = !!env.stackPlan?.boardOnly;
+  const layout = row => !row.bench && (!useBoard || stackPoint(row.stackPos));
+  if (env.bondMode === "lineup" || stackApplied || stackPreview || boardPreview) {
     let includedLead = false;
     const add = (op, stateKey, ids, equipment, input, index, isLead) => {
       const record = op.states[stateKey];
@@ -1057,16 +1139,17 @@ function resolveBonds(db, env, lead, { stackPreview = false } = {}) {
       const op = db.operators.find(item => item.id === row.operator);
       const state = op?.states[row.state];
       if (!state) continue;
-      const isLead = !includedLead && lead && !row.bench && op.id === lead.op.id && row.state === lead.stateKey;
-      const equipment = isLead && lead.equipment ? lead.equipment : equippedOperator(op, row.state, row.equipment ?? [], db);
-      const ids = isLead ? lead.bondIds : associatedBonds(state, equipment);
+      const isLead = !includedLead && lead && layout(row) && op.id === lead.op.id && row.state === lead.stateKey;
+      const equipment = !useBoard && isLead && lead.equipment ? lead.equipment : equippedOperator(op, row.state, row.equipment ?? [], db);
+      const ids = !useBoard && isLead ? lead.bondIds : associatedBonds(state, equipment);
       add(op, row.state, ids, equipment, row, index, isLead);
       if (isLead) includedLead = true;
     }
-    if (lead && !includedLead)
+    if (lead && !includedLead && !useBoard)
       add(lead.op, lead.stateKey, lead.bondIds, lead.equipment ?? [], env.stackPlan?.lead, null, true);
   }
-  const board = units.filter(unit => !unit.bench);
+  const placed = useBoard ? units.filter(unit => unit.bench || layout(unit.input)) : units;
+  const board = placed.filter(unit => !unit.bench);
   const useLineup = env.bondMode === "lineup";
   const elite = useLineup ? board.filter(unit => unit.state === "elite").length :
     integerInput(chosen.suntShip?.count, 0);
@@ -1075,7 +1158,7 @@ function resolveBonds(db, env, lead, { stackPreview = false } = {}) {
   const view = {};
   for (const bond of db.bonds) {
     const record = chosen[bond.id] ?? {};
-    const list = (bond.condition === "BOARD_AND_DECK" ? units : board).filter(unit => unit.ids.has(bond.id));
+    const list = (bond.condition === "BOARD_AND_DECK" ? placed : board).filter(unit => unit.ids.has(bond.id));
     const count = !useLineup ? integerInput(record.count, 0) :
       bond.id === "suntShip" ? elite : uniqueMembers(list);
     let phaseCount = !useLineup ? count : uniqueMembers(list.filter(unit => !unit.bench));
@@ -1092,18 +1175,23 @@ function resolveBonds(db, env, lead, { stackPreview = false } = {}) {
   }
   const warnings = [];
   if (board.length > 9) warnings.push("阵容超过本期通常部署位，按理论人数处理");
-  if (units.filter(unit => unit.bench).length > 10) warnings.push("当前整备区超过常规容量");
-  for (const unit of units) {
+  if (placed.filter(unit => unit.bench).length > 10) warnings.push("当前整备区超过常规容量");
+  for (const unit of placed) {
     const op = db.operators.find(row => row.id === unit.id);
-    if (op?.category === "backup" && units.some(other => other.id === op.replacementFor)) {
+    if (op?.category === "backup" && placed.some(other => other.id === op.replacementFor)) {
       warnings.push("同一槽位同时包含参战干员及其原型补位");
       break;
     }
   }
   const strategy = db.strategies?.find(row => row.id === env.strategy && !(row.unavailableModes ?? []).includes(env.difficulty));
-  const stacks = stackApplied || stackPreview ? calculateStackPlan(view, units, env.stackPlan, strategy) : null;
+  const useMaximum = env.stackPlan?.basis === "maximum";
+  const stackCurrent = stackPreview || (stackApplied && !useMaximum) ? calculateStackPlan(view, units, env.stackPlan, strategy) : null;
+  const stackMaximum = stackPreview || (stackApplied && useMaximum) ?
+    calculateStackPlan(view, units, env.stackPlan, strategy, { maximum: true }) : null;
+  const stacks = useMaximum ? stackMaximum : stackCurrent;
   if (stackApplied) for (const [id, levels] of Object.entries(stacks.totals)) Object.assign(view[id], levels);
-  return { view, elite, warnings, stackApplied, stacks, activeCount: Object.values(view).filter(bond => bond.active).length };
+  return { view, elite, warnings, stackApplied, stacks, stackCurrent, stackMaximum,
+    activeCount: Object.values(view).filter(bond => bond.active).length };
 }
 
 function bondState(ctx, id) {
@@ -3064,7 +3152,10 @@ function prepareCombat(db, config, env) {
     skill: integerInput(config.skillFrames, 0, 0, 3600),
   };
   const messages = [...bonds.warnings];
-  if (bonds.stackApplied) messages.push("使用阵容叠层快照，时间轴从结算层数开始", ...bonds.stacks.warnings);
+  if (bonds.stackApplied) {
+    messages.push("使用阵容叠层快照，时间轴从结算层数开始", ...bonds.stacks.warnings);
+    if (bonds.stacks.uncertain.size) messages.push("部分盟约的本轮上限待确认，伤害使用当前已计入层数");
+  }
   if (!profile.reviewed && profile.mode === "attack") messages.push("普攻为分支基线，专属天赋或额外触发未校验");
   if (profile.mode === "complex") messages.push("该分支需独立建模，目前保留面板和技能资料");
   if (op.candidate) messages.push("自选候选按阵营与槽位推导，需要在游戏中确认持有、盟约和模组");
@@ -5698,7 +5789,8 @@ function defaultState() {
     rank: { state: "initial", bond: "preciShip", profession: "", tier: "", count: 3,
       levels: "0, 25, 50, 100, 200, 300, 500", metric: "cycle", page: 0 },
     loadouts: [[], ["chess_item_3_09_e_a"], ["chess_item_5_01_e_a"]],
-    stackView: { bond: "", phase: "initial", query: "" },
+    stackView: { bond: "", phase: "initial", query: "", boardOperator: "char_171_bldsk",
+      boardPhase: "initial", boardFacing: "right", boardSelected: "" },
     dataView: { group: "operators", query: "", picked: "", phase: "initial", page: 0 },
   };
 }
@@ -5785,7 +5877,12 @@ function cleanUI(input, db) {
     loadouts: (Array.isArray(root.loadouts) && root.loadouts.length ? root.loadouts.slice(0, 4) : fresh.loadouts)
       .map(items => validEquipment(items, db)),
     stackView: { bond: among(root.stackView?.bond, ["", ...db.bonds.map(b => b.id)], ""),
-      phase: root.stackView?.phase === "elite" ? "elite" : "initial", query: asText(root.stackView?.query, "", 60) },
+      phase: root.stackView?.phase === "elite" ? "elite" : "initial", query: asText(root.stackView?.query, "", 60),
+      boardOperator: db.operators.some(op => op.id === root.stackView?.boardOperator) ?
+        root.stackView.boardOperator : db.operators.find(op => op.id === fresh.stackView.boardOperator)?.id ?? db.operators[0]?.id,
+      boardPhase: root.stackView?.boardPhase === "elite" ? "elite" : "initial",
+      boardFacing: among(root.stackView?.boardFacing, Object.keys(stackDirections), "right"),
+      boardSelected: stackPoint(root.stackView?.boardSelected)?.join(",") ?? "" },
     dataView: { group: among(dataView.group, groups, "operators"), query: asText(dataView.query, "", 60),
       picked: asText(dataView.picked), phase: dataView.phase === "elite" ? "elite" : "initial",
       page: integerInput(dataView.page, 0, 0, 1000) },
@@ -6326,7 +6423,7 @@ function operatorForm(db, config, path, withGear = true) {
 }
 
 function bondEditor(db, env, path, lead, { showLineup = false } = {}) {
-  const flags = resolveBonds(db, env, lead);
+  const flags = resolveBonds(db, env, lead, { boardPreview: showLineup });
   const entries = Object.keys(env.bonds);
   const isManual = env.bondMode === "manual";
   const rows = entries.map(key => {
@@ -6353,11 +6450,15 @@ function bondEditor(db, env, path, lead, { showLineup = false } = {}) {
       fold("阵容装备", gearFields(db, pathRow + ".equipment", item.equipment ?? [],
         db.operators.find(op => op.id === item.operator)?.states[item.state].slots ?? 2), pathRow + ".gear");
   }).join("");
-  const list = isManual && !showLineup ? "" : '<div class="rule-card"><p class="sub">计算对象默认计入战场。远见、奇迹与投资人也统计整备区。</p>' +
+  const isBoard = env.stackPlan?.boardOnly;
+  const list = isManual && !showLineup ? "" : '<div class="rule-card"><p class="sub">' +
+    (isBoard ? "已放置的干员计入战场。远见、奇迹与投资人也统计整备区。" : "计算对象默认计入战场。远见、奇迹与投资人也统计整备区。") + '</p>' +
     lineup + (flags.warnings.length ? '<p class="notice">' + html(flags.warnings.join(" · ")) + "</p>" : "") + action("添加阵容干员", "add-lineup", path, "small accent", "plus") +
     "<p class=\"small-muted\">激活 " + flags.activeCount + " 项 · 精锐 " + flags.elite + " 人</p></div>";
   const options = [["", "添加盟约…"], ...db.bonds.filter(bond => !entries.includes(bond.id)).map(bond => [bond.id, bond.name])];
-  const modeText = isManual ? "理论配置 · 人数和层数分别设置。" : "阵容计算 · 录入永久与临时层数。计算对象已在战场时，该行使用干员配置中的装备。";
+  const modeText = isManual ? "理论配置 · 人数和层数分别设置。" : isBoard ?
+    "阵容计算 · 棋盘装备判定参战干员的盟约，伤害装备在单干员配置中设置。" :
+    "阵容计算 · 录入永久与临时层数。计算对象已在战场时，该行使用干员配置中的装备。";
   return segment([["manual", "手动理论"], ["lineup", "阵容计算"]], path + ".bondMode", env.bondMode, true) +
     '<p class="sub" style="margin-top:7px">' + modeText + '</p>' + list + rows +
     '<div style="margin-top:10px">' + selectField("添加盟约", path + ".addBond", "", options) + "</div>" +
@@ -7086,7 +7187,130 @@ function dataPage(db, ui, archive) {
 }
 
 
+// ui/stack-board.mjs
+
+
+
+const stackFacingOptions = [["right", "右"], ["down", "下"], ["left", "左"], ["up", "上"]];
+const facingArrows = { right: "→", down: "↓", left: "←", up: "↑" };
+const stackGear = { converter: "chess_item_6_03_e_a", agile: "chess_item_2_10_e_a" };
+const stackCellKey = value => stackPoint(value)?.join(",") ?? "";
+
+function stackBoardRow(ui, cell = ui.stackView.boardSelected) {
+  if (!cell) return undefined;
+  return ui.env.lineup.find(row => !row.bench && stackCellKey(row.stackPos) === cell);
+}
+
+function stackBoardAction(db, ui, kind, value) {
+  const { stackView: view, env } = ui;
+  const selected = stackBoardRow(ui);
+  if (kind === "stack-board-new") {
+    view.boardSelected = "";
+    return;
+  }
+  if (kind === "stack-board-tile") {
+    const point = stackPoint(value);
+    if (!point) return;
+    const cell = point.join(",");
+    const target = stackBoardRow(ui, cell);
+    if (selected) {
+      if (selected === target) {
+        view.boardSelected = "";
+        return;
+      }
+      if (target) target.stackPos = selected.stackPos;
+      selected.stackPos = cell;
+      view.boardSelected = cell;
+    } else if (target) {
+      view.boardSelected = cell;
+    } else {
+      const row = env.lineup.find(item => !item.bench && !stackPoint(item.stackPos) &&
+        item.operator === view.boardOperator && item.state === view.boardPhase);
+      if (!row && env.lineup.length >= 26) return "阵容已满，请先删除一个阵容干员";
+      if (!env.stackPlan.boardOnly) {
+        env.stackPlan.boardOnly = true;
+        env.bondMode = "lineup";
+      }
+      const placed = row ?? { operator: view.boardOperator, state: view.boardPhase,
+        bench: false, equipment: [], ...cleanStackUnit() };
+      placed.stackPos = cell;
+      placed.stackFacing = view.boardFacing;
+      if (!row) env.lineup.push(placed);
+    }
+    return;
+  }
+  if (!selected) return;
+  if (kind === "stack-board-reserve") {
+    selected.bench = true;
+    selected.stackPos = "";
+    view.boardSelected = "";
+  } else if (kind === "stack-board-agile") {
+    const op = db.operators.find(row => row.id === selected.operator);
+    const equip = equippedOperator(op, selected.state, selected.equipment, db);
+    const needs = [
+      ...(!equip.some(item => item.copiesEquipmentBonds) ? [stackGear.converter] : []),
+      ...(!equip.some(item => item.grantsBond === "skillfulShip") ? [stackGear.agile] : []),
+    ];
+    if (equip.length + needs.length > op.states[selected.state].slots)
+      return "灵巧转职需要变形同构体和灵巧涡轮手套，请先腾出装备栏";
+    selected.equipment = [...equip.map(item => item.id), ...needs];
+  }
+}
+
+function stackBoard(db, ui, units, maximumText) {
+  const { env, stackView: view } = ui;
+  const placed = new Map(units.filter(unit => unit.point && unit.index != null).map(unit => [unit.point.join(","), unit]));
+  const selected = placed.get(view.boardSelected);
+  const front = selected ? selected.point.map((coord, axis) => coord + selected.facing[axis]).join(",") : "";
+  const tiles = Array.from({ length: 35 }, (_, i) => {
+    const cell = [i % 7 - 3, Math.floor(i / 7) - 2].join(",");
+    const unit = placed.get(cell);
+    const facing = unit ? unit.input.stackFacing : "";
+    const picked = unit && cell === view.boardSelected;
+    const label = unit ? cell + "，" + unit.name + "，朝" + stackFacingOptions.find(([id]) => id === facing)?.[1] : cell + "，空格";
+    return '<button type="button" class="board-tile' + (unit ? " occupied" : "") +
+      (cell === front ? " facing" : "") + '" data-action="stack-board-tile" data-value="' + cell +
+      '" aria-label="' + html(label) + '" aria-pressed="' + Boolean(picked) + '" title="' + html(label) + '">' +
+      (unit ? '<span class="board-tile-meta"><span>#' + (unit.index + 1) + '</span><b aria-hidden="true">' +
+        facingArrows[facing] + '</b></span><strong>' + html(unit.name) + '</strong><span class="board-tile-state">' +
+        (unit.state === "elite" ? "精锐" : "初始") + '</span>' : '<span class="board-tile-state">' + cell + "</span>") + "</button>";
+  }).join("");
+  const eligible = units.filter(unit => unit.index != null && !unit.bench && !unit.point);
+  const reserve = units.filter(unit => unit.bench);
+  const header = cardTitle("叠层棋盘", "target", '<span class="board-maximum">本轮最多新增 <strong data-stack-total="maximum">' +
+    html(maximumText) + "</strong></span>");
+  const palette = '<div class="fields auto">' +
+    selectField("待放置干员", "stackView.boardOperator", view.boardOperator, operatorOptions(db, view.boardOperator)) +
+    selectField("放置状态", "stackView.boardPhase", view.boardPhase, [["initial", "初始"], ["elite", "精锐"]]) +
+    selectField("放置朝向", "stackView.boardFacing", view.boardFacing, stackFacingOptions) + "</div>";
+  let editor = "";
+  if (selected) {
+    const path = "env.lineup." + selected.index;
+    const bondNames = [...associatedBonds(selected.record, selected.equipment)].map(id => db.bonds.find(bond => bond.id === id)?.name ?? id);
+    editor = '<div class="board-editor"><div class="side-row spread"><strong>#' + (selected.index + 1) + " " + html(selected.name) +
+      '</strong><span class="small-muted">' + html(bondNames.join(" · ")) + "</span></div>" +
+      '<div class="fields two">' + selectField("所选干员朝向", path + ".stackFacing", selected.input.stackFacing, stackFacingOptions) +
+      selectField("所选干员状态", path + ".state", selected.state, [["initial", "初始"], ["elite", "精锐"]]) + "</div>" +
+      gearFields(db, path + ".equipment", selected.input.equipment ?? [], selected.record.slots) +
+      '<div class="board-actions">' +
+      (selected.record.slots >= 2 && !selected.record.bonds.includes("skillfulShip") ?
+        action("装备灵巧转职组合", "stack-board-agile", "", "small accent", "equipment") : "") +
+      action("移到整备区", "stack-board-reserve", "", "small quiet") + "</div></div>";
+  }
+  return '<section class="card stack-board">' + header + palette +
+    '<div class="board-instructions"><p class="sub">' +
+    (selected ? "点击空格移动，点击另一名干员交换，双方保留朝向。亮框标出所选干员的正前方。" :
+      "点击空格放置，可重复放置同名干员。点击已放置的干员可修改朝向和装备。") +
+    '</p>' + (selected ? action("返回放置", "stack-board-new", "", "small quiet", "plus") : "") + '</div>' +
+    '<div class="board-grid" role="group" aria-label="叠层站位格">' + tiles + "</div>" +
+    '<div class="board-footer">' + checkbox("仅按棋盘和整备区结算阵容", "env.stackPlan.boardOnly", env.stackPlan.boardOnly) +
+    '<span class="small-muted">' + placed.size + " 在场 · " + reserve.length + " 整备 · " + eligible.length + " 未放置</span></div>" +
+    editor + "</section>";
+}
+
+
 // ui/stacks.mjs
+
 
 
 
@@ -7116,14 +7340,16 @@ function stackTable(headers, rows, empty) {
 
 function stackControls(plan) {
   const path = "env.stackPlan.";
-  const numeric = [["shopLevel", "调度中心等级", 1, 6], ["refreshes", "本轮已刷新次数", 0, 1000],
-    ["obtained", "本轮累计获得干员", 0, 1000], ["spent", "本轮已消耗资金", 0, 1000],
+  const numeric = [["shopLevel", "调度中心等级", 1, 6], ["refreshes", "本轮刷新次数", 0, 1000],
+    ["obtained", "本轮累计获得干员", 0, 1000], ["spent", "本轮消耗资金", 0, 1000],
     ["survivors", "战后存活人数", 0, 26]];
   const flow = '<div class="fields auto">' + numeric.map(([key, label, min, max]) => inputField(label, path + key, plan[key],
     { step: 1, min, max })).join("") + "</div>";
   return '<section class="card">' + cardTitle("叠层场景", "settings") +
-    '<div class="fields">' + checkbox("将结算层数应用到伤害计算", path + "apply", plan.apply) +
-    '<p class="sub">在当前输入层数上推演一轮。应用后，伤害时间轴从此快照开始，已投影的叠层事件只结算一次。</p>' +
+    '<div class="fields">' + selectField("查看明细和应用快照", path + "basis", plan.basis,
+      [["current", "按输入次数结算"], ["maximum", "按本轮上限结算"]]) +
+    checkbox("将所选结算层数应用到伤害计算", path + "apply", plan.apply) +
+    '<p class="sub">本轮上限使用当前刷新、获得、资金和存活条件。战斗事件可填次数上限，留空时按已知的战斗叠层上限推算。</p>' +
     checkbox("计入本轮整备开始、刷新和整备结束特质", path + "prep", plan.prep) +
     checkbox("结算战后转化并清除剩余临时层", path + "nextPrep", plan.nextPrep) + flow +
     fold("战斗上限的估算规则", '<div class="fields two">' +
@@ -7134,22 +7360,27 @@ function stackControls(plan) {
     "stack.uncertainRules") + "</div></section>";
 }
 
-function stackMemberControls(stacks) {
+function stackMemberControls(stacks, plan) {
   const editors = stacks.units.map(unit => {
     const path = unit.index == null ? "env.stackPlan.lead" : "env.lineup." + unit.index;
     const init = unit.input ?? {};
     const position = unit.bench ? "" : '<div class="fields two">' +
       inputField("所在格 X,Y", path + ".stackPos", init.stackPos ?? "", { type: "text", placeholder: "例如 1,2", maxlength: 24 }) +
-      selectField("朝向", path + ".stackFacing", init.stackFacing ?? "right",
-        [["right", "右"], ["left", "左"], ["up", "上"], ["down", "下"]]) + "</div>";
-    const events = usableStackEvents(unit, stacks.units).map(event => inputField(stackEvents[event], path + ".stackEvents." + event,
-      unit.events[event] ?? 0, { step: 1, max: 1000 })).join("");
+      selectField("朝向", path + ".stackFacing", init.stackFacing ?? "right", stackFacingOptions) + "</div>";
+    const events = usableStackEvents(unit, stacks.units).map(event => {
+      const settings = { step: 1, max: 1000 };
+      const count = inputField(stackEvents[event], path + ".stackEvents." + event, unit.events[event] ?? 0, settings);
+      if (["gain", "priorGains", "sale"].includes(event)) return count;
+      return '<div class="fields two">' + count + inputField(stackEvents[event] + "上限", path + ".stackLimits." + event,
+        unit.limits[event] ?? "", { ...settings, min: unit.events[event] ?? 0, placeholder: "按特质上限推算" }) + "</div>";
+    }).join("");
+    const status = unit.bench ? " · 整备" : plan.boardOnly && !unit.point ? " · 未放置" : "";
     return fold((unit.index == null ? "" : (unit.index + 1) + " · ") + unit.name + " · " +
-      (unit.state === "elite" ? "精锐" : "初始") + (unit.bench ? " · 整备" : "") + (unit.isLead ? " · 计算对象" : ""),
-      position + (events ? '<div class="fields auto">' + events + "</div>" : ""), "stack.member." + unit.key, !!events);
+      (unit.state === "elite" ? "精锐" : "初始") + status + (unit.isLead ? " · 计算对象" : ""),
+      position + (events ? '<div class="fields">' + events + "</div>" : ""), "stack.member." + unit.key, false);
   }).join("");
   return '<section class="card">' + cardTitle("逐名站位与触发次数", "target") +
-    '<p class="sub">X 向右增加，Y 向下增加。默认每名战场干员部署一次，其余事件按填写次数。范围内击倒、控制和部署应录入此干员实际覆盖的次数。</p>' +
+    '<p class="sub">可输入棋盘以外的坐标。X 向右增加，Y 向下增加。默认部署一次。战斗次数上限至少取本轮已填次数，留空可恢复自动推算。</p>' +
     editors + "</section>";
 }
 
@@ -7157,26 +7388,35 @@ const stackKinds = { battle: "战斗叠层", server: "阶段结算", cap: "提�
 const stackSigned = value => value > 0 ? "+" + num(value) : num(value);
 const stackCapText = row => row.baseCap == null ? "—" : num(row.baseCap) +
   (row.cap == null || row.cap === row.baseCap ? "" : " → " + num(row.cap));
+const stackInstanceName = (name, key) => typeof key === "number" ? "#" + (key + 1) + " " + name : name;
 
 function stackPage(db, ui) {
   const { env, stackView: view } = ui;
   const result = resolveBonds(db, env, stackLead(db, ui.config), { stackPreview: true });
-  const { stacks } = result;
+  const { stacks, stackCurrent, stackMaximum } = result;
   const selected = row => !view.bond || row.bond === view.bond || row.bond === "";
   const name = id => result.view[id]?.name ?? (id ? id : "适用范围");
   const summary = Object.values(result.view).filter(b => b.stackable && (!view.bond || b.id === view.bond))
-    .filter(b => view.bond || b.active || b.count || stacks.rows.some(row => row.bond === b.id) || env.bonds[b.id]);
+    .filter(b => view.bond || b.active || b.count || stackMaximum.rows.some(row => row.bond === b.id) || env.bonds[b.id]);
   const rows = stacks.rows.filter(selected);
+  const sum = snapshot => Object.values(snapshot.gains).reduce((total, gain) => total + gain, 0);
+  const maximumText = id => stackSigned(stackMaximum.gains[id] ?? 0) + (stackMaximum.uncertain.has(id) ? " · 上限待定" : "");
+  const maximumTotal = stackSigned(sum(stackMaximum)) + (stackMaximum.uncertain.size ? " · 上限待定" : "");
+  const headline = '<div class="stack-totals"><span>按输入新增合计</span><strong data-stack-total="current">' +
+    stackSigned(sum(stackCurrent)) + "</strong></div>" +
+    '<p class="sub">合计为各盟约新增层数之和，含本轮新增临时层。转化和清除不重复计入。留空自动推算时，上限需有足够的战斗触发次数。随机策略上限取合计最高的可出现结果。</p>';
   const summaryCells = summary.map(b => {
     const original = env.bonds[b.id] ?? {};
     const permanent = integerInput(original.permanent, 0);
     const temporary = integerInput(original.temporary, 0);
     const end = stacks.totals[b.id];
-    return [html(b.name), num(b.activation), b.active ? "已激活" : "未激活", num(permanent), num(temporary),
+    return [html(b.name), num(b.activation), b.active ? "已激活" : b.banned ? "难度禁用" : "未激活", num(permanent), num(temporary),
+      stackSigned(stackCurrent.gains[b.id] ?? 0), html(maximumText(b.id)),
       stackSigned(end.permanent - permanent), stackSigned(end.temporary - temporary), num(end.permanent + end.temporary)];
   });
-  const trace = rows.map(row => [html(row.unit), html(row.receiver), html(row.stage), html(name(row.bond)),
-    num(row.uses), num(row.per), html(stackCapText(row)), stackSigned(row.permanent), stackSigned(row.temporary),
+  const trace = rows.map(row => [html(stackInstanceName(row.unit, row.key)), html(stackInstanceName(row.receiver, row.receiverKey)),
+    html(row.stage), html(name(row.bond)), num(row.uses), num(row.per), html(stackCapText(row)),
+    row.required == null ? "—" : num(row.required) + " 次", stackSigned(row.permanent), stackSigned(row.temporary),
     '<span title="' + html(row.text) + '">' + html(row.note || row.trait) + "</span> " + sourceLink(row.source)]);
   const query = view.query.trim().toLowerCase();
   const catalogue = stackCatalogue(db, view.phase).filter(({ op, rules }) => {
@@ -7192,25 +7432,30 @@ function stackPage(db, ui) {
     selectField("查看盟约", "stackView.bond", view.bond, [["", "全部盟约"], ...db.bonds.map(b => [b.id, b.name])]) +
     selectField("特质索引状态", "stackView.phase", view.phase, [["initial", "初始"], ["elite", "精锐"]]) +
     inputField("搜索干员或特质", "stackView.query", view.query, { type: "text", maxlength: 60, placeholder: "例如 Mon3tr 或上限" }) + "</div>";
-  const warnings = [...result.warnings, ...stacks.warnings];
-  const markup = stackControls(env.stackPlan) + stackMemberControls(stacks) +
-    '<section class="card">' + cardTitle("结算后的盟约层数", "equipment") + filter +
+  const warnings = [...new Set([...result.warnings, ...stacks.warnings, ...stackMaximum.warnings])];
+  const markup = stackBoard(db, ui, stacks.units, maximumTotal) +
+    '<section class="card">' + cardTitle("结算后的盟约层数", "equipment") + headline + filter +
     (warnings.length ? '<p class="notice">' + html(warnings.join(" · ")) + "</p>" : "") +
-    stackTable(["盟约", "判定人数", "激活", "基准固定", "基准临时", "本轮固定变化", "本轮临时变化", "结算总层数"],
+    stackTable(["盟约", "判定人数", "激活", "基准固定", "基准临时", "按输入新增", "本轮最多新增", "固定变化", "临时变化", "结算总层数"],
       summaryCells, "在左侧添加基准盟约或阵容后显示结算。") + "</section>" +
+    stackControls(env.stackPlan) + stackMemberControls(stacks, env.stackPlan) +
     '<section class="card">' + cardTitle("逐项来源", "details") +
-    stackTable(["来源干员", "受益干员", "阶段", "盟约", "触发数", "每次", "基础 → 实际上限", "固定变化", "临时变化", "说明"],
+    stackTable(["来源干员", "受益干员", "阶段", "盟约", "触发数", "每次", "基础 → 实际上限", "叠满所需次数", "固定变化", "临时变化", "说明"],
       trace, "添加拥有叠层特质的干员后显示详细计算。") + "</section>" +
     '<section class="card">' + cardTitle("本赛季干员叠层特质索引", "data") +
     '<p class="sub">原型补位按对应槽位单列。选择初始或精锐可查看对应特质。</p>' +
     stackTable(["干员", "阶", "身份", "类型", "特质", "基础上限", "操作"], catalogue, "没有匹配特质。") + "</section>";
-  return { markup, charts: [], csv: [["来源", "受益干员", "阶段", "盟约", "触发数", "每次", "基础上限", "实际计算上限", "固定变化", "临时变化", "备注", "资料"],
-    ...rows.map(row => [row.unit, row.receiver, row.stage, name(row.bond), row.uses, row.per, row.baseCap, row.cap,
+  return { markup, charts: [], csv: [["盟约", "判定人数", "按输入新增", "本轮最多新增", "上限状态"],
+    ...summary.map(b => [b.name, b.activation, stackCurrent.gains[b.id] ?? 0, stackMaximum.gains[b.id] ?? 0, stackMaximum.uncertain.has(b.id) ? "待确认" : "理论上限"]),
+    [], ["来源", "受益干员", "阶段", "盟约", "触发数", "每次", "基础上限", "实际计算上限", "叠满所需次数", "固定变化", "临时变化", "备注", "资料"],
+    ...rows.map(row => [stackInstanceName(row.unit, row.key), stackInstanceName(row.receiver, row.receiverKey),
+      row.stage, name(row.bond), row.uses, row.per, row.baseCap, row.cap, row.required,
       row.permanent, row.temporary, row.note, row.source])] };
 }
 
 
 // ui/app.mjs
+
 
 
 
@@ -7348,10 +7593,10 @@ function drawLayout() {
   const [title, copy] = headings[ui.tab];
   const mode = ["rank", "data", "stacks"].includes(ui.tab) ? "" :
     segment([["static", "静态理论"], ["timeline", "时间轴估算"]], "env.analysisMode", ui.env.analysisMode);
-  const mobileJump = ui.tab === "single" ? action("配置参数", "jump-settings", "", "small mobile-jump", "settings") : "";
+  const mobileJump = ["single", "stacks"].includes(ui.tab) ? action("配置参数", "jump-settings", "", "small mobile-jump", "settings") : "";
   heading.innerHTML = "<div><h1>" + html(title) + "</h1><p>" + html(copy) + "</p></div>" + '<div class="inline-controls">' + mode + mobileJump + "</div>";
   workspace.innerHTML = ui.tab === "data" ? '<div class="stack" id="output"></div>' :
-    '<div class="layout"><aside class="side" aria-label="配置">' + sidebarMarkup() +
+    '<div class="layout' + (ui.tab === "stacks" ? " stacks-layout" : "") + '"><aside class="side" aria-label="配置">' + sidebarMarkup() +
     '</aside><div class="stack" id="output"></div></div>';
   restoreFolds(workspace);
   drawResults();
@@ -7405,6 +7650,9 @@ function handleChangedPath(path, value) {
     a.silverHitFrames = rescaleFrames(a.silverHitFrames, a.fps, value);
   }
   assign(path, value);
+  if (["stackView.boardOperator", "stackView.boardPhase", "stackView.boardFacing"].includes(path))
+    ui.stackView.boardSelected = "";
+  if (path === "env.stackPlan.boardOnly" && value) ui.env.bondMode = "lineup";
   const isOperatorConfig = parent === "config" || parent.endsWith(".config");
   if (key === "skill" && isOperatorConfig) getValue(parent).skillFrames = 0;
   if (["operator", "state"].includes(key) && isOperatorConfig) {
@@ -7440,7 +7688,7 @@ function refreshBondIndicators() {
   const equipment = equippedOperator(op, ui.config.state, ui.config.equipment, db);
   const lead = ["single", "details", "equipment", "stacks"].includes(ui.tab) ? { op, stateKey: ui.config.state,
     equipment, bondIds: associatedBonds(state, equipment) } : null;
-  const view = resolveBonds(db, ui.env, lead).view;
+  const view = resolveBonds(db, ui.env, lead, { boardPreview: ui.tab === "stacks" }).view;
   for (const node of root.querySelectorAll("[data-bond]")) {
     if (!node.querySelector('[data-path^="env.bonds"]')) continue;
     const row = view[node.dataset.bond];
@@ -7544,6 +7792,19 @@ function doAction(name, value) {
           list.push({ operator: value, state: ui.stackView.phase, bench: false, equipment: [], ...cleanStackUnit() });
       });
       break;
+    case "stack-board-tile":
+    case "stack-board-new":
+    case "stack-board-reserve":
+    case "stack-board-agile": {
+      const message = stackBoardAction(db, ui, name, value);
+      if (message) { toast(message); break; }
+      persistUI(ui);
+      drawLayout();
+      if (name === "stack-board-tile")
+        Array.from(document.querySelectorAll('[data-action="stack-board-tile"]'))
+          .find(tile => tile.dataset.value === value)?.focus({ preventScroll: true });
+      break;
+    }
     case "remove-lineup": changeArray(path + ".lineup", list => list.splice(Number(item), 1)); break;
     case "add-external":
       changeArray(path + ".external", list => {
@@ -7591,8 +7852,8 @@ document.addEventListener("input", event => {
   const element = event.target;
   const path = element.dataset.path;
   if (!path || element.tagName !== "INPUT" || element.type === "checkbox") return;
-  if (element.type === "number" && (element.value === "" || element.validity.badInput)) return;
-  assign(path, element.type === "number" ? element.valueAsNumber : element.value);
+  if (element.type === "number" && (element.validity.badInput || element.value === "" && !path.includes(".stackLimits."))) return;
+  assign(path, element.type === "number" && element.value !== "" ? element.valueAsNumber : element.value);
   if (path === "rank.levels" || path === "rank.count") ui.rank.page = 0;
   if (path === "dataView.query") { ui.dataView.page = 0; ui.dataView.picked = ""; }
   persistUI(ui);

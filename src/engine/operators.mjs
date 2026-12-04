@@ -106,7 +106,10 @@ export function prepareCombat(db, config, env) {
     skill: integerInput(config.skillFrames, 0, 0, 3600),
   };
   const messages = [...bonds.warnings];
-  if (bonds.stackApplied) messages.push("使用阵容叠层快照，时间轴从结算层数开始", ...bonds.stacks.warnings);
+  if (bonds.stackApplied) {
+    messages.push("使用阵容叠层快照，时间轴从结算层数开始", ...bonds.stacks.warnings);
+    if (bonds.stacks.uncertain.size) messages.push("部分盟约的本轮上限待确认，伤害使用当前已计入层数");
+  }
   if (!profile.reviewed && profile.mode === "attack") messages.push("普攻为分支基线，专属天赋或额外触发未校验");
   if (profile.mode === "complex") messages.push("该分支需独立建模，目前保留面板和技能资料");
   if (op.candidate) messages.push("自选候选按阵营与槽位推导，需要在游戏中确认持有、盟约和模组");

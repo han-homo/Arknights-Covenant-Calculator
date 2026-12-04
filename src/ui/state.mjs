@@ -1,6 +1,6 @@
 import { COMBAT_FPS, TRAINING_FPS, integerInput, normalizeAssumptions, normalizeEnemy } from "../engine/rules.mjs";
 import { safeExternalSources } from "../engine/combat-effects.mjs";
-import { cleanStackUnit, normalizeStackPlan } from "../engine/stack-traits.mjs";
+import { cleanStackUnit, normalizeStackPlan, stackDirections, stackPoint } from "../engine/stack-traits.mjs";
 
 const STORE_KEY = "regulation-dps-workbench-v1";
 const LIBRARY_KEY = "regulation-dps-library-v1";
@@ -42,7 +42,8 @@ export function defaultState() {
     rank: { state: "initial", bond: "preciShip", profession: "", tier: "", count: 3,
       levels: "0, 25, 50, 100, 200, 300, 500", metric: "cycle", page: 0 },
     loadouts: [[], ["chess_item_3_09_e_a"], ["chess_item_5_01_e_a"]],
-    stackView: { bond: "", phase: "initial", query: "" },
+    stackView: { bond: "", phase: "initial", query: "", boardOperator: "char_171_bldsk",
+      boardPhase: "initial", boardFacing: "right", boardSelected: "" },
     dataView: { group: "operators", query: "", picked: "", phase: "initial", page: 0 },
   };
 }
@@ -129,7 +130,12 @@ export function cleanUI(input, db) {
     loadouts: (Array.isArray(root.loadouts) && root.loadouts.length ? root.loadouts.slice(0, 4) : fresh.loadouts)
       .map(items => validEquipment(items, db)),
     stackView: { bond: among(root.stackView?.bond, ["", ...db.bonds.map(b => b.id)], ""),
-      phase: root.stackView?.phase === "elite" ? "elite" : "initial", query: asText(root.stackView?.query, "", 60) },
+      phase: root.stackView?.phase === "elite" ? "elite" : "initial", query: asText(root.stackView?.query, "", 60),
+      boardOperator: db.operators.some(op => op.id === root.stackView?.boardOperator) ?
+        root.stackView.boardOperator : db.operators.find(op => op.id === fresh.stackView.boardOperator)?.id ?? db.operators[0]?.id,
+      boardPhase: root.stackView?.boardPhase === "elite" ? "elite" : "initial",
+      boardFacing: among(root.stackView?.boardFacing, Object.keys(stackDirections), "right"),
+      boardSelected: stackPoint(root.stackView?.boardSelected)?.join(",") ?? "" },
     dataView: { group: among(dataView.group, groups, "operators"), query: asText(dataView.query, "", 60),
       picked: asText(dataView.picked), phase: dataView.phase === "elite" ? "elite" : "initial",
       page: integerInput(dataView.page, 0, 0, 1000) },

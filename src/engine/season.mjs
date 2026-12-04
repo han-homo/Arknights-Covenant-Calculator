@@ -1,5 +1,6 @@
 import { bound, integerInput, modifier, EVENT } from "./rules.mjs";
 import { calculateStackPlan } from "./stack-plan.mjs";
+import { stackPoint } from "./stack-traits.mjs";
 
 export const SEASON_RECORD = "https://prts.wiki/w/卫戍协议·规程/PRTS盟约记录";
 export const covenantCoverage = Object.freeze({
@@ -53,14 +54,16 @@ export function associatedBonds(state, equipment) {
   return new Set(ids);
 }
 
-export function resolveBonds(db, env, lead, { stackPreview = false } = {}) {
+export function resolveBonds(db, env, lead, { stackPreview = false, boardPreview = false } = {}) {
   const chosen = env.bonds ?? {};
   const mode = db.modes.find(row => row.id === env.difficulty);
   const banned = id => !!mode && (mode.inactiveBonds.includes(id) ||
     (mode.activeBonds.length && !mode.activeBonds.includes(id)));
   const units = [];
   const stackApplied = !!env.stackPlan?.apply;
-  if (env.bondMode === "lineup" || stackApplied || stackPreview) {
+  const useBoard = !!env.stackPlan?.boardOnly;
+  const layout = row => !row.bench && (!useBoard || stackPoint(row.stackPos));
+  if (env.bondMode === "lineup" || stackApplied || stackPreview || boardPreview) {
     let includedLead = false;
     const add = (op, stateKey, ids, equipment, input, index, isLead) => {
       const record = op.states[stateKey];
@@ -71,16 +74,17 @@ export function resolveBonds(db, env, lead, { stackPreview = false } = {}) {
       const op = db.operators.find(item => item.id === row.operator);
       const state = op?.states[row.state];
       if (!state) continue;
-      const isLead = !includedLead && lead && !row.bench && op.id === lead.op.id && row.state === lead.stateKey;
-      const equipment = isLead && lead.equipment ? lead.equipment : equippedOperator(op, row.state, row.equipment ?? [], db);
-      const ids = isLead ? lead.bondIds : associatedBonds(state, equipment);
+      const isLead = !includedLead && lead && layout(row) && op.id === lead.op.id && row.state === lead.stateKey;
+      const equipment = !useBoard && isLead && lead.equipment ? lead.equipment : equippedOperator(op, row.state, row.equipment ?? [], db);
+      const ids = !useBoard && isLead ? lead.bondIds : associatedBonds(state, equipment);
       add(op, row.state, ids, equipment, row, index, isLead);
       if (isLead) includedLead = true;
     }
-    if (lead && !includedLead)
+    if (lead && !includedLead && !useBoard)
       add(lead.op, lead.stateKey, lead.bondIds, lead.equipment ?? [], env.stackPlan?.lead, null, true);
   }
-  const board = units.filter(unit => !unit.bench);
+  const placed = useBoard ? units.filter(unit => unit.bench || layout(unit.input)) : units;
+  const board = placed.filter(unit => !unit.bench);
   const useLineup = env.bondMode === "lineup";
   const elite = useLineup ? board.filter(unit => unit.state === "elite").length :
     integerInput(chosen.suntShip?.count, 0);
@@ -89,7 +93,7 @@ export function resolveBonds(db, env, lead, { stackPreview = false } = {}) {
   const view = {};
   for (const bond of db.bonds) {
     const record = chosen[bond.id] ?? {};
-    const list = (bond.condition === "BOARD_AND_DECK" ? units : board).filter(unit => unit.ids.has(bond.id));
+    const list = (bond.condition === "BOARD_AND_DECK" ? placed : board).filter(unit => unit.ids.has(bond.id));
     const count = !useLineup ? integerInput(record.count, 0) :
       bond.id === "suntShip" ? elite : uniqueMembers(list);
     let phaseCount = !useLineup ? count : uniqueMembers(list.filter(unit => !unit.bench));
@@ -106,18 +110,23 @@ export function resolveBonds(db, env, lead, { stackPreview = false } = {}) {
   }
   const warnings = [];
   if (board.length > 9) warnings.push("阵容超过本期通常部署位，按理论人数处理");
-  if (units.filter(unit => unit.bench).length > 10) warnings.push("当前整备区超过常规容量");
-  for (const unit of units) {
+  if (placed.filter(unit => unit.bench).length > 10) warnings.push("当前整备区超过常规容量");
+  for (const unit of placed) {
     const op = db.operators.find(row => row.id === unit.id);
-    if (op?.category === "backup" && units.some(other => other.id === op.replacementFor)) {
+    if (op?.category === "backup" && placed.some(other => other.id === op.replacementFor)) {
       warnings.push("同一槽位同时包含参战干员及其原型补位");
       break;
     }
   }
   const strategy = db.strategies?.find(row => row.id === env.strategy && !(row.unavailableModes ?? []).includes(env.difficulty));
-  const stacks = stackApplied || stackPreview ? calculateStackPlan(view, units, env.stackPlan, strategy) : null;
+  const useMaximum = env.stackPlan?.basis === "maximum";
+  const stackCurrent = stackPreview || (stackApplied && !useMaximum) ? calculateStackPlan(view, units, env.stackPlan, strategy) : null;
+  const stackMaximum = stackPreview || (stackApplied && useMaximum) ?
+    calculateStackPlan(view, units, env.stackPlan, strategy, { maximum: true }) : null;
+  const stacks = useMaximum ? stackMaximum : stackCurrent;
   if (stackApplied) for (const [id, levels] of Object.entries(stacks.totals)) Object.assign(view[id], levels);
-  return { view, elite, warnings, stackApplied, stacks, activeCount: Object.values(view).filter(bond => bond.active).length };
+  return { view, elite, warnings, stackApplied, stacks, stackCurrent, stackMaximum,
+    activeCount: Object.values(view).filter(bond => bond.active).length };
 }
 
 function bondState(ctx, id) {

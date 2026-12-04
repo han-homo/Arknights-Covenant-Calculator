@@ -525,9 +525,67 @@ try {
   await field("config.operator", "char_367_swllow");
   console.log("PASS stack catalogue, per-unit positions, cap math and applied damage snapshot");
 
+  await route("stacks");
+  const tile = cell => '[data-action="stack-board-tile"][data-value="' + cell + '"]';
+  const place = cell => click(tile(cell));
+  const stackCell = (bond, column) => client.evaluate(
+    '[...document.querySelectorAll("#output table tbody tr")].find(row=>row.cells[0].textContent===' +
+    JSON.stringify(bond) + ")?.cells[" + column + "]?.textContent");
+  assert.equal(await client.evaluate('document.querySelectorAll(".board-tile").length'), 35);
+  await field("stackView.boardPhase", "elite");
+  await field("stackView.boardOperator", "char_332_archet");
+  await place("0,0");
+  await field("stackView.boardFacing", "left");
+  await place("1,0");
+  assert.match(await readText(tile("0,0")), /空弦/);
+  assert.match(await readText(tile("1,0")), /空弦/);
+  assert.equal(await stackCell("精准", 1), "1");
+  await field("stackView.boardOperator", "char_367_swllow");
+  await place("-2,0");
+  assert.equal(await stackCell("精准", 5), "+24");
+  assert.equal(await stackCell("精准", 6), "+38");
+  await place("0,-1");
+  assert.equal(await client.evaluate(query(tile("0,0")) + '.classList.contains("facing")'), true);
+  await field("env.lineup." + warfarinIndex + ".stackFacing", "right");
+  assert.equal(await stackCell("精准", 6), "+24");
+  await field("env.lineup." + warfarinIndex + ".stackFacing", "down");
+  await field("stackView.boardOperator", "char_4027_heyak");
+  await place("0,1");
+  await place("0,1");
+  await place("0,0");
+  assert.match(await readText(tile("0,0")), /霍尔海雅/);
+  assert.match(await readText(tile("0,1")), /空弦/);
+  assert.match(await readText(tile("0,0")), /←/);
+  assert.match(await readText(tile("0,1")), /→/);
+  await click('[data-action="stack-board-agile"]');
+  assert.ok((await readText(".board-editor")).includes("奥术 · 精准 · 灵巧"));
+  assert.equal(await stackCell("灵巧", 1), "2");
+  assert.equal(await stackCell("灵巧", 6), "+36"); // +30 from battle, +6 from the facing Archetto.
+  await click('[data-action="stack-board-new"]');
+  await place("1,0");
+  await place("2,0");
+  assert.equal(await stackCell("灵巧", 6), "+30");
+  assert.equal(await readText('[data-stack-total="maximum"]'), "+72");
+  const heyakIndex = await client.evaluate('[...document.querySelectorAll(".side select")].find(e=>e.value==="char_4027_heyak").dataset.path.split(".")[2]');
+  const limit = "env.lineup." + heyakIndex + ".stackLimits.casts";
+  await field(limit, 2);
+  await poll(async () => (await stackCell("灵巧", 6)) === "+20", "shared activation count budget");
+  assert.equal(await readText('[data-stack-total="maximum"]'), "+52");
+  await field(limit, "");
+  await poll(async () => (await stackCell("灵巧", 6)) === "+30", "clear budget for automatic cap");
+  await field("env.stackPlan.basis", "maximum");
+  assert.equal(await stackCell("灵巧", 9), "30");
+  await capture("stack-board.png");
+  await client.call("Page.reload");
+  await poll(async () => (await stackCell("灵巧", 9)) === "30", "persist board gear, positions and max snapshot");
+  assert.equal(await client.evaluate(query(tile("2,0")) + '.getAttribute("aria-pressed")'), "true");
+  console.log("PASS stack board, duplicate Archetto, facing, swaps, transformed Heyak and round maximum");
+
   await client.call("Emulation.setDeviceMetricsOverride", { width: 390, height: 900, deviceScaleFactor: 1, mobile: true });
   await route("stacks");
   assert.ok(await client.evaluate("document.documentElement.scrollWidth <= window.innerWidth + 1"));
+  assert.ok(await client.evaluate(query(".stack-board") + '.getBoundingClientRect().top < ' + query(".side") + ".getBoundingClientRect().top"));
+  await capture("stack-board-mobile.png");
   await route("single");
   await click('[data-set="graph"][data-value="bondDps"]');
   assert.ok(await client.evaluate("document.documentElement.scrollWidth <= window.innerWidth + 1"));

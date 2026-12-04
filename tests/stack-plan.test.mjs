@@ -54,6 +54,11 @@ test("Warfarin grants the front operator an independent cap, with positioned Mon
   assert.equal(result.stacks.totals.kjeragShip.permanent, 299);
   const beyond = solve(lineup, { kjeragShip: active }, { bonusAfterCap: true });
   assert.equal(beyond.stacks.totals.kjeragShip.permanent, 339);
+  assert.ok(beyond.stackMaximum.uncertain.has("kjeragShip"));
+  lineup[0].stackEvents = {};
+  const maximum = solve(lineup, { kjeragShip: active }).stackMaximum;
+  assert.equal(maximum.totals.kjeragShip.permanent, 299);
+  assert.equal(maximum.uncertain.size, 0);
   const alternative = solve(lineup, { kjeragShip: active }, { flatFirst: true });
   assert.equal(named(alternative, "kjeragShip", "锏").find(row => row.stage === "战斗").cap, 192);
 });
@@ -135,10 +140,106 @@ test("local configuration retains positions, application and trigger counts with
   assert.equal(cleanUI({ ...ui, env: { ...ui.env, stackPlan: undefined } }, db).env.stackPlan.apply, false);
   ui.tab = "stacks";
   ui.env.stackPlan.apply = true;
-  ui.env.lineup = [unit("华法琳", "0,1", { casts: 6 }, "elite", "left")];
+  ui.env.stackPlan.boardOnly = true;
+  ui.env.stackPlan.basis = "maximum";
+  ui.stackView.boardSelected = "0,1";
+  ui.env.lineup = [unit("华法琳", "0,1", { casts: 6 }, "elite", "left", { stackLimits: { casts: 9 } })];
   const restored = cleanUI(JSON.parse(JSON.stringify(ui)), db);
   assert.equal(restored.tab, "stacks");
   assert.equal(restored.env.stackPlan.apply, true);
+  assert.equal(restored.env.stackPlan.boardOnly, true);
+  assert.equal(restored.env.stackPlan.basis, "maximum");
+  assert.equal(restored.stackView.boardSelected, "0,1");
   assert.deepEqual(restored.env.lineup[0].stackEvents, { casts: 6 });
+  assert.deepEqual(restored.env.lineup[0].stackLimits, { casts: 9 });
   assert.equal(restored.env.lineup[0].stackFacing, "left");
+});
+
+test("Archetto copies can give each other prep layers without counting as two distinct members", () => {
+  const pair = [unit("空弦", "0,0"), unit("空弦", "1,0")];
+  const precision = { preciShip: active, visiShip: active };
+  const unidirectional = solve(pair, precision, { boardOnly: true });
+  assert.equal(unidirectional.stackMaximum.gains.preciShip, 18);
+  assert.deepEqual(named(unidirectional, "preciShip", "空弦").map(row => [row.key, row.receiverKey, row.permanent]),
+    [[0, 0, 6], [0, 1, 6], [1, 1, 6]]);
+  pair[1].stackFacing = "left";
+  const reciprocal = solve(pair, precision, { boardOnly: true });
+  assert.equal(reciprocal.stackMaximum.gains.preciShip, 24);
+  assert.equal(reciprocal.stackMaximum.gains.visiShip, 24);
+  const initial = solve(pair.map(row => ({ ...row, state: "initial" })), precision, { boardOnly: true });
+  assert.equal(initial.stackMaximum.gains.preciShip, 12);
+  const automatic = solve(pair, precision, { boardOnly: true }, { bondMode: "lineup" },
+    leadFor(unit("灰喉")));
+  assert.equal(automatic.view.preciShip.count, 1);
+  assert.equal(automatic.stackMaximum.gains.preciShip ?? 0, 0);
+});
+
+test("Warfarin and Archetto add separate battle and prep layers for the covered copy", () => {
+  const lineup = [unit("华法琳", "-1,0"), unit("空弦", "0,0", { casts: 2 }),
+    unit("空弦", "1,0", {}, "elite", "left")];
+  const precision = { preciShip: { ...active, permanent: 8 } };
+  const result = solve(lineup, precision, { boardOnly: true });
+  assert.equal(result.stackCurrent.gains.preciShip, 28);
+  assert.equal(result.stackMaximum.gains.preciShip, 38);
+  assert.equal(result.stackMaximum.totals.preciShip.permanent, 46);
+  const [grant] = result.stackMaximum.rows.filter(row => row.bond === "preciShip" && row.unit === "华法琳");
+  assert.deepEqual([grant.receiverKey, grant.uses, grant.required, grant.permanent], [1, 7, 7, 14]);
+  lineup[1].stackLimits = { casts: 3 };
+  const bounded = solve(lineup, precision, { boardOnly: true });
+  assert.equal(bounded.stackMaximum.gains.preciShip, 30);
+});
+
+test("Warfarin and Heyak share casts with independent caps, including transformed Agile", () => {
+  const lineup = [
+    unit("华法琳", "-1,0"),
+    unit("霍尔海雅", "0,0", { casts: 2 }, "elite", "right",
+      { equipment: ["chess_item_6_03_e_a", "chess_item_2_10_e_a"] }),
+    unit("灰喉", "1,0"),
+  ];
+  const extra = { bondMode: "lineup" };
+  const result = solve(lineup, {}, { boardOnly: true, basis: "maximum" }, extra);
+  assert.equal(result.view.skillfulShip.activation, 2);
+  assert.equal(result.view.skillfulShip.active, true);
+  assert.deepEqual([...result.stacks.units[1].ids], ["arcaneShip", "preciShip", "skillfulShip"]);
+  assert.equal(result.stackCurrent.gains.skillfulShip, 20);
+  assert.equal(result.stackMaximum.gains.skillfulShip, 30);
+  assert.deepEqual(result.stackMaximum.rows.filter(row => row.bond === "skillfulShip" && row.stage === "战斗")
+    .map(row => [row.unit, row.uses, row.required, row.cap, row.permanent]),
+    [["霍尔海雅", 7, 2, 16, 16], ["华法琳", 7, 7, 14, 14]]);
+  assert.equal(result.stackMaximum.gains.preciShip, 30);
+  const applied = resolveBonds(db, { bondMode: "lineup", lineup, bonds: {},
+    stackPlan: { apply: true, boardOnly: true, basis: "maximum" } }, leadFor(lineup[1]));
+  assert.equal(applied.view.skillfulShip.permanent, 30);
+  const banned = solve(lineup, {}, { boardOnly: true }, { ...extra, difficulty: "mode_multi_funny" });
+  assert.equal(banned.view.skillfulShip.banned, true);
+  assert.equal(banned.stackMaximum.gains.skillfulShip ?? 0, 0);
+  lineup[1].equipment = ["chess_item_6_03_e_a"];
+  const missing = solve(lineup, {}, { boardOnly: true }, extra);
+  assert.equal(missing.view.skillfulShip.activation, 1);
+  assert.equal(missing.stackMaximum.gains.skillfulShip ?? 0, 0);
+});
+
+test("uncapped battle triggers need explicit budgets and conversions do not count as new layers", () => {
+  const tally = [unit("烈夏", "0,0", { kills: 2 }, "initial")];
+  const env = { ursusShip: { count: 6, permanent: 5, temporary: 2 } };
+  const open = solve(tally, env, { nextPrep: true });
+  assert.ok(open.stackMaximum.uncertain.has("ursusShip"));
+  assert.equal(open.stackCurrent.gains.ursusShip, 12);
+  tally[0].stackLimits = { kills: 3 };
+  const known = solve(tally, env, { nextPrep: true });
+  assert.equal(known.stackMaximum.uncertain.size, 0);
+  assert.equal(known.stackMaximum.gains.ursusShip, 16);
+  assert.equal(known.stackMaximum.totals.ursusShip.temporary, 0);
+});
+
+test("Intensive Care best case respects one random recipient per tier", () => {
+  const lineup = [unit("华法琳", "0,0", {}, "elite", "up"), unit("霍尔海雅", "1,0")];
+  const result = solve(lineup, { preciShip: active, arcaneShip: active, skillfulShip: active },
+    { boardOnly: true, shopLevel: 5 }, { strategy: "band_takecare" });
+  const care = snapshot => snapshot.rows.filter(row => row.stage === "开战策略" && row.permanent > 0);
+  assert.equal(care(result.stackCurrent).length, 3);
+  const best = care(result.stackMaximum);
+  assert.deepEqual(best.map(row => row.bond), ["arcaneShip", "preciShip"]);
+  assert.ok(best.every(row => row.uses === 1 && row.receiverKey === 1));
+  assert.equal(result.stackMaximum.uncertain.size, 0);
 });

@@ -26,20 +26,24 @@ const serverStackTypes = new Set([
   "SERVER_TRIGGER_ANOTHER", "SERVER_TRIGGER_FRONT_COUNT", "SERVER_FRONT_SAME_EFFECT_PREP_FIN",
 ]);
 
-const stackDirections = { right: [1, 0], left: [-1, 0], up: [0, -1], down: [0, 1] };
+export const stackDirections = { right: [1, 0], left: [-1, 0], up: [0, -1], down: [0, 1] };
 export const stackSplit = ids => typeof ids === "string" ? ids.split(",").filter(Boolean) : [];
 const stackCount = (n, fallback = 0) => integerInput(n, fallback, 0, 1000);
 
+export function stackPoint(value) {
+  return /^\s*(-?\d{1,2})\s*[,，]\s*(-?\d{1,2})\s*$/.exec(typeof value === "string" ? value : "")?.slice(1).map(Number) ?? null;
+}
+
 export function cleanStackUnit(data = {}) {
-  const events = Object.fromEntries(Object.keys(stackEvents).flatMap(key =>
-    data.stackEvents?.[key] == null ? [] : [[key, stackCount(data.stackEvents[key])]]));
-  return { stackEvents: events,
+  const cleanCounts = input => Object.fromEntries(Object.keys(stackEvents).flatMap(key =>
+    input?.[key] == null || input[key] === "" ? [] : [[key, stackCount(input[key])]]));
+  return { stackEvents: cleanCounts(data.stackEvents), stackLimits: cleanCounts(data.stackLimits),
     stackPos: typeof data.stackPos === "string" ? data.stackPos.slice(0, 24) : "",
     stackFacing: Object.hasOwn(stackDirections, data.stackFacing) ? data.stackFacing : "right" };
 }
 
 export function normalizeStackPlan(data = {}) {
-  return { apply: !!data.apply, prep: data.prep !== false, nextPrep: !!data.nextPrep, bonusAfterCap: !!data.bonusAfterCap,
+  return { apply: !!data.apply, boardOnly: !!data.boardOnly, basis: data.basis === "maximum" ? "maximum" : "current", prep: data.prep !== false, nextPrep: !!data.nextPrep, bonusAfterCap: !!data.bonusAfterCap,
     flatFirst: !!data.flatFirst, rounding: ["floor", "round", "ceil"].includes(data.rounding) ? data.rounding : "floor",
     shopLevel: integerInput(data.shopLevel, 1, 1, 6), refreshes: stackCount(data.refreshes),
     obtained: stackCount(data.obtained), spent: stackCount(data.spent), survivors: integerInput(data.survivors, 0, 0, 26),
@@ -85,8 +89,8 @@ export function stackCatalogue(db, phase = "initial") {
 
 export function stackPlanUnit(unit) {
   const input = cleanStackUnit(unit.input ?? {});
-  const point = /^\s*(-?\d{1,2})\s*[,，]\s*(-?\d{1,2})\s*$/.exec(input.stackPos)?.slice(1).map(Number);
-  return { ...unit, events: { deploy: 1, ...input.stackEvents }, point: unit.bench ? null : point,
+  return { ...unit, events: { deploy: 1, ...input.stackEvents }, limits: input.stackLimits,
+    point: unit.bench ? null : stackPoint(input.stackPos),
     facing: stackDirections[input.stackFacing], traits: unit.record.traits.filter(stackTraitKind) };
 }
 
@@ -111,7 +115,8 @@ export function usableStackEvents(unit, units) {
   }
   if (unit.ids.has("ursusShip") || units.some(other => other.traits.some(t => t.params.check_bond_id && unit.ids.has(t.params.check_bond_id))))
     keys.add("kills");
-  if (units.some(other => other.traits.some(t => t.id.startsWith("garrison_122_")))) keys.add("casts");
+  if (!unit.bench && units.some(other => !other.bench && other.key !== unit.key &&
+    (!unit.point || stackFront(other, unit)) && other.traits.some(t => t.id.startsWith("garrison_122_")))) keys.add("casts");
   if (unit.equipment.some(gear => gear.effects.some(part => part.params.temp_stack_count_add))) keys.add("gearHits");
   if (units.some(other => other.traits.some(t => t.effectType.includes("PRICE")))) keys.add("sale");
   return [...keys];

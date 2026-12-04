@@ -27,7 +27,7 @@ export function settleStackPhases(ctx, sources) {
     if (upgrading) acquisitions.set(key, seen + uses);
     const note = [uses > count ? "投资人将 " + count + " 次获得扩为 " + uses + " 次特质触发" : "", upgrading ? "逐次递增" : ""]
       .filter(Boolean).join(" · ");
-    emit(donor, trait, ids, "获得", { receiver: unit.name, uses, per, permanent, note }, false);
+    emit(donor, trait, ids, "获得", { receiver: unit.name, receiverKey: unit.key, uses, per, permanent, note }, false);
   }
 
   function prepare(unit, trait, stage, donor = unit) {
@@ -65,14 +65,14 @@ export function settleStackPhases(ctx, sources) {
       for (const receiver of [unit, adjacent].filter(Boolean)) {
         const sale = effect.endsWith("SELL_PRICE");
         const amount = sale ? (receiver.events.sale ?? 0) * p.multi : p.count;
-        emit(donor, trait, [...receiver.ids], stage, { receiver: receiver.name, uses, per: amount, permanent: amount,
+        emit(donor, trait, [...receiver.ids], stage, { receiver: receiver.name, receiverKey: receiver.key, uses, per: amount, permanent: amount,
           note: sale && receiver.events.sale == null ? "未录入售价" : "" });
       }
       return;
     }
     if (effect === "SERVER_ADD_BOND_IN_HAND") {
       for (const receiver of reserve)
-        emit(donor, trait, [...receiver.ids], stage, { receiver: receiver.name, uses, per, permanent: per });
+        emit(donor, trait, [...receiver.ids], stage, { receiver: receiver.name, receiverKey: receiver.key, uses, per, permanent: per });
       if (!reserve.length) push(donor, trait, "", stage, { note: "整备区无干员" });
       return;
     }

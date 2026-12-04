@@ -9,7 +9,7 @@ MODULES = [
     "engine/extended-output.mjs", "engine/specialist-output.mjs", "engine/morphis.mjs",
     "engine/regulation-output.mjs", "engine/profiles.mjs", "engine/splash.mjs", "engine/support.mjs", "engine/operators.mjs",
     "engine/combat-effects.mjs", "engine/static.mjs", "engine/timeline.mjs",
-    "ui/state.mjs", "ui/charts.mjs", "ui/forms.mjs", "ui/results.mjs", "ui/inspect.mjs", "ui/stacks.mjs", "ui/app.mjs",
+    "ui/state.mjs", "ui/charts.mjs", "ui/forms.mjs", "ui/results.mjs", "ui/inspect.mjs", "ui/stack-board.mjs", "ui/stacks.mjs", "ui/app.mjs",
 ]
 
 

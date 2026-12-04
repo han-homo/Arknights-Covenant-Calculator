@@ -155,7 +155,7 @@ export function operatorForm(db, config, path, withGear = true) {
 }
 
 export function bondEditor(db, env, path, lead, { showLineup = false } = {}) {
-  const flags = resolveBonds(db, env, lead);
+  const flags = resolveBonds(db, env, lead, { boardPreview: showLineup });
   const entries = Object.keys(env.bonds);
   const isManual = env.bondMode === "manual";
   const rows = entries.map(key => {
@@ -182,11 +182,15 @@ export function bondEditor(db, env, path, lead, { showLineup = false } = {}) {
       fold("阵容装备", gearFields(db, pathRow + ".equipment", item.equipment ?? [],
         db.operators.find(op => op.id === item.operator)?.states[item.state].slots ?? 2), pathRow + ".gear");
   }).join("");
-  const list = isManual && !showLineup ? "" : '<div class="rule-card"><p class="sub">计算对象默认计入战场。远见、奇迹与投资人也统计整备区。</p>' +
+  const isBoard = env.stackPlan?.boardOnly;
+  const list = isManual && !showLineup ? "" : '<div class="rule-card"><p class="sub">' +
+    (isBoard ? "已放置的干员计入战场。远见、奇迹与投资人也统计整备区。" : "计算对象默认计入战场。远见、奇迹与投资人也统计整备区。") + '</p>' +
     lineup + (flags.warnings.length ? '<p class="notice">' + html(flags.warnings.join(" · ")) + "</p>" : "") + action("添加阵容干员", "add-lineup", path, "small accent", "plus") +
     "<p class=\"small-muted\">激活 " + flags.activeCount + " 项 · 精锐 " + flags.elite + " 人</p></div>";
   const options = [["", "添加盟约…"], ...db.bonds.filter(bond => !entries.includes(bond.id)).map(bond => [bond.id, bond.name])];
-  const modeText = isManual ? "理论配置 · 人数和层数分别设置。" : "阵容计算 · 录入永久与临时层数。计算对象已在战场时，该行使用干员配置中的装备。";
+  const modeText = isManual ? "理论配置 · 人数和层数分别设置。" : isBoard ?
+    "阵容计算 · 棋盘装备判定参战干员的盟约，伤害装备在单干员配置中设置。" :
+    "阵容计算 · 录入永久与临时层数。计算对象已在战场时，该行使用干员配置中的装备。";
   return segment([["manual", "手动理论"], ["lineup", "阵容计算"]], path + ".bondMode", env.bondMode, true) +
     '<p class="sub" style="margin-top:7px">' + modeText + '</p>' + list + rows +
     '<div style="margin-top:10px">' + selectField("添加盟约", path + ".addBond", "", options) + "</div>" +
