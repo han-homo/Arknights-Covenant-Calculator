@@ -154,7 +154,7 @@ export function operatorForm(db, config, path, withGear = true) {
       gearFields(db, path + ".equipment", config.equipment, state.slots), path + ".gear") : "");
 }
 
-export function bondEditor(db, env, path, lead) {
+export function bondEditor(db, env, path, lead, { showLineup = false } = {}) {
   const flags = resolveBonds(db, env, lead);
   const entries = Object.keys(env.bonds);
   const isManual = env.bondMode === "manual";
@@ -169,8 +169,8 @@ export function bondEditor(db, env, path, lead) {
       '<div class="field"><span>人数</span><b class="nums">' + bond.activation + "</b></div>";
     return '<div class="bond-input" data-bond="' + key + '">' + title + '<div class="fields ' +
       (bond.stackable ? "three" : "") + '">' + count +
-      (bond.stackable ? inputField("永久层数", id + ".permanent", bond.permanent, { step: 1 }) +
-        inputField("临时层数", id + ".temporary", bond.temporary, { step: 1 }) : "") + "</div></div>";
+      (bond.stackable ? inputField("永久层数", id + ".permanent", env.bonds[key].permanent, { step: 1 }) +
+        inputField("临时层数", id + ".temporary", env.bonds[key].temporary, { step: 1 }) : "") + "</div></div>";
   }).join("");
   const lineup = env.lineup.map((item, i) => {
     const pathRow = path + ".lineup." + i;
@@ -182,7 +182,7 @@ export function bondEditor(db, env, path, lead) {
       fold("阵容装备", gearFields(db, pathRow + ".equipment", item.equipment ?? [],
         db.operators.find(op => op.id === item.operator)?.states[item.state].slots ?? 2), pathRow + ".gear");
   }).join("");
-  const list = isManual ? "" : '<div class="rule-card"><p class="sub">计算对象默认计入战场。远见、奇迹与投资人也统计整备区。</p>' +
+  const list = isManual && !showLineup ? "" : '<div class="rule-card"><p class="sub">计算对象默认计入战场。远见、奇迹与投资人也统计整备区。</p>' +
     lineup + (flags.warnings.length ? '<p class="notice">' + html(flags.warnings.join(" · ")) + "</p>" : "") + action("添加阵容干员", "add-lineup", path, "small accent", "plus") +
     "<p class=\"small-muted\">激活 " + flags.activeCount + " 项 · 精锐 " + flags.elite + " 人</p></div>";
   const options = [["", "添加盟约…"], ...db.bonds.filter(bond => !entries.includes(bond.id)).map(bond => [bond.id, bond.name])];
@@ -348,8 +348,8 @@ export function assumptionEditor(env, path) {
 
 export function environmentCards(db, env, path, config) {
   const op = config && db.operators.find(item => item.id === config.operator);
-  const lead = op ? { op, stateKey: config.state, bondIds: associatedBonds(op.states[config.state],
-    equippedOperator(op, config.state, config.equipment, db)) } : null;
+  const equipment = op ? equippedOperator(op, config.state, config.equipment, db) : [];
+  const lead = op ? { op, stateKey: config.state, equipment, bondIds: associatedBonds(op.states[config.state], equipment) } : null;
   return '<section class="card">' + cardTitle("盟约配置", "equipment") + bondEditor(db, env, path, lead) + "</section>" +
     '<section class="card">' + cardTitle("敌人配置", "target") + enemyEditor(db, env, path) + "</section>" +
     '<section class="card">' + cardTitle("战斗参数", "clock") + assumptionEditor(env, path) + "</section>";

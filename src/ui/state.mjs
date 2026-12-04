@@ -1,5 +1,6 @@
 import { COMBAT_FPS, TRAINING_FPS, integerInput, normalizeAssumptions, normalizeEnemy } from "../engine/rules.mjs";
 import { safeExternalSources } from "../engine/combat-effects.mjs";
+import { cleanStackUnit, normalizeStackPlan } from "../engine/stack-traits.mjs";
 
 const STORE_KEY = "regulation-dps-workbench-v1";
 const LIBRARY_KEY = "regulation-dps-library-v1";
@@ -12,7 +13,7 @@ export const metricNames = { normal: "普通 DPS", skill: "技能 DPS", cycle: "
 export const qualityNames = { base: "基础", advanced: "进阶", combo: "组合" };
 export const bondCategory = { core: "核心", additional: "附加", special: "特殊" };
 const graphKinds = ["bondDps", "bondAtk", "def", "res", "time", "mix"];
-const tabs = ["single", "compare", "rank", "equipment", "details", "data"];
+const tabs = ["single", "compare", "rank", "equipment", "stacks", "details", "data"];
 
 export function createConfig(operator = "char_367_swllow", state = "initial", equipment = []) {
   return { operator, state, skill: "default", module: "default", moduleRank: "", cultivate: 0,
@@ -24,7 +25,7 @@ function defaultEnvironment() {
     analysisMode: "static", bondMode: "manual",
     bonds: { preciShip: { count: 3, permanent: 75, temporary: 0 } },
     lineup: [], difficulty: "", strategy: "", enemyId: "", enemy: normalizeEnemy({ def: 450, res: 30 }),
-    assumptions: normalizeAssumptions({ seconds: 60 }), external: [],
+    assumptions: normalizeAssumptions({ seconds: 60 }), stackPlan: normalizeStackPlan(), external: [],
   };
 }
 
@@ -41,6 +42,7 @@ export function defaultState() {
     rank: { state: "initial", bond: "preciShip", profession: "", tier: "", count: 3,
       levels: "0, 25, 50, 100, 200, 300, 500", metric: "cycle", page: 0 },
     loadouts: [[], ["chess_item_3_09_e_a"], ["chess_item_5_01_e_a"]],
+    stackView: { bond: "", phase: "initial", query: "" },
     dataView: { group: "operators", query: "", picked: "", phase: "initial", page: 0 },
   };
 }
@@ -86,7 +88,7 @@ function cleanEnvironment(input, db) {
   }
   const lineup = (Array.isArray(env.lineup) ? env.lineup.slice(0, 26) : []).filter(row => row && db.operators.some(op => op.id === row.operator))
     .map(row => ({ operator: row.operator, state: row.state === "elite" ? "elite" : "initial", bench: !!row.bench,
-      equipment: validEquipment(row.equipment, db) }));
+      equipment: validEquipment(row.equipment, db), ...cleanStackUnit(row) }));
   const assumptions = normalizeAssumptions(asObject(env.assumptions));
   if (env.assumptions?.fps === undefined && env.assumptions?.silverHitFrames !== undefined)
     assumptions.silverHitFrames = rescaleFrames(assumptions.silverHitFrames, TRAINING_FPS, assumptions.fps);
@@ -94,7 +96,7 @@ function cleanEnvironment(input, db) {
     analysisMode: env.analysisMode === "timeline" ? "timeline" : "static",
     bondMode: env.bondMode === "lineup" ? "lineup" : "manual",
     enemy: normalizeEnemy(asObject(env.enemy)), assumptions,
-    bonds, lineup, external: safeExternalSources(env.external),
+    bonds, lineup, stackPlan: normalizeStackPlan(asObject(env.stackPlan)), external: safeExternalSources(env.external),
     enemyId: db.enemies.some(e => e.id === env.enemyId) ? env.enemyId : "",
     difficulty: db.modes.some(mode => mode.id === env.difficulty) ? env.difficulty : "",
     strategy: db.strategies.some(s => s.id === env.strategy) ? env.strategy : "",
@@ -126,6 +128,8 @@ export function cleanUI(input, db) {
       metric: among(rank.metric, Object.keys(metricNames), fresh.rank.metric), page: integerInput(rank.page, 0, 0, 1000) },
     loadouts: (Array.isArray(root.loadouts) && root.loadouts.length ? root.loadouts.slice(0, 4) : fresh.loadouts)
       .map(items => validEquipment(items, db)),
+    stackView: { bond: among(root.stackView?.bond, ["", ...db.bonds.map(b => b.id)], ""),
+      phase: root.stackView?.phase === "elite" ? "elite" : "initial", query: asText(root.stackView?.query, "", 60) },
     dataView: { group: among(dataView.group, groups, "operators"), query: asText(dataView.query, "", 60),
       picked: asText(dataView.picked), phase: dataView.phase === "elite" ? "elite" : "initial",
       page: integerInput(dataView.page, 0, 0, 1000) },

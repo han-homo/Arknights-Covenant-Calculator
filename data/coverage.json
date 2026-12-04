@@ -17,6 +17,18 @@
       "healing": 13
     }
   },
+  "stacking": {
+    "initial": {
+      "slots": 137,
+      "named": 92,
+      "traits": 152
+    },
+    "elite": {
+      "slots": 137,
+      "named": 92,
+      "traits": 152
+    }
+  },
   "total": 211,
   "unique": 157,
   "targets": 281,

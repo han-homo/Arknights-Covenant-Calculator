@@ -19,6 +19,7 @@ export function procPackets(frame, event, result, random, allow = () => true) {
 }
 
 export function addBattleLayers(ctx, rt, event, details = {}) {
+  if (ctx.bonds.stackApplied) return;
   const field = {
     [EVENT.DEPLOY]: ["gar_event_onstart", "gar_event_battlestart", "gar_event_onstart_inrange"],
     [EVENT.SKILL_START]: ["gar_event_useskill"],

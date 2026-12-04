@@ -63,7 +63,7 @@ export function prepareCombat(db, config, env) {
   const modulePhase = armor?.levels.find(item => item.level === gearRank);
   const equipment = equippedOperator(op, stateKey, config.equipment ?? [], db);
   const bondIds = associatedBonds(state, equipment);
-  const bonds = resolveBonds(db, env, { op, stateKey, bondIds });
+  const bonds = resolveBonds(db, env, { op, stateKey, bondIds, equipment });
   const enemy = normalizeEnemy(env.enemy);
   const enemyRecord = env.enemyId ? db.enemies.find(record => record.id === env.enemyId) : null;
   if (enemy.ordinaryHp === null && enemyRecord?.scope === "season-boss-base")
@@ -106,6 +106,7 @@ export function prepareCombat(db, config, env) {
     skill: integerInput(config.skillFrames, 0, 0, 3600),
   };
   const messages = [...bonds.warnings];
+  if (bonds.stackApplied) messages.push("使用阵容叠层快照，时间轴从结算层数开始", ...bonds.stacks.warnings);
   if (!profile.reviewed && profile.mode === "attack") messages.push("普攻为分支基线，专属天赋或额外触发未校验");
   if (profile.mode === "complex") messages.push("该分支需独立建模，目前保留面板和技能资料");
   if (op.candidate) messages.push("自选候选按阵营与槽位推导，需要在游戏中确认持有、盟约和模组");
@@ -168,7 +169,7 @@ export function prepareCombat(db, config, env) {
     if (bond.phaseCount >= 6 || bond.id === "egirShip" || bond.id === "sargonShip") messages.push(attackThresholdNotes[bond.id]);
   }
   if (equipment.some(item => dynamicEquipmentIds.has(item.trapId))) messages.push("装备的概率或叠层效果按所选战斗假设结算");
-  if (env.strategy && !extraStrategies.has(env.strategy)) messages.push("所选策略仅登记规则，战前或场地效果需反映在输入中");
+  if (env.strategy && !extraStrategies.has(env.strategy) && !(bonds.stackApplied && env.strategy === "band_takecare")) messages.push("所选策略仅登记规则，战前或场地效果需反映在输入中");
   if (!source && config.skill !== "none") messages.push("该状态没有可用的所选技能");
   const ranked = profile.reviewed && !op.userImported && !messages.length;
   return {

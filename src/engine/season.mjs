@@ -1,4 +1,5 @@
 import { bound, integerInput, modifier, EVENT } from "./rules.mjs";
+import { calculateStackPlan } from "./stack-plan.mjs";
 
 export const SEASON_RECORD = "https://prts.wiki/w/卫戍协议·规程/PRTS盟约记录";
 export const covenantCoverage = Object.freeze({
@@ -52,26 +53,32 @@ export function associatedBonds(state, equipment) {
   return new Set(ids);
 }
 
-export function resolveBonds(db, env, lead) {
+export function resolveBonds(db, env, lead, { stackPreview = false } = {}) {
   const chosen = env.bonds ?? {};
   const mode = db.modes.find(row => row.id === env.difficulty);
   const banned = id => !!mode && (mode.inactiveBonds.includes(id) ||
     (mode.activeBonds.length && !mode.activeBonds.includes(id)));
   const units = [];
-  if (env.bondMode === "lineup") {
+  const stackApplied = !!env.stackPlan?.apply;
+  if (env.bondMode === "lineup" || stackApplied || stackPreview) {
     let includedLead = false;
-    for (const row of env.lineup ?? []) {
+    const add = (op, stateKey, ids, equipment, input, index, isLead) => {
+      const record = op.states[stateKey];
+      units.push({ id: op.id, charId: op.charId, name: op.name, tier: op.tier, state: stateKey, record,
+        bench: !!input?.bench, ids, equipment, input, key: index ?? "lead", index, isLead });
+    };
+    for (const [index, row] of (env.lineup ?? []).entries()) {
       const op = db.operators.find(item => item.id === row.operator);
       const state = op?.states[row.state];
       if (!state) continue;
       const isLead = !includedLead && lead && !row.bench && op.id === lead.op.id && row.state === lead.stateKey;
-      const ids = isLead ? lead.bondIds : associatedBonds(state, equippedOperator(op, row.state, row.equipment ?? [], db));
-      units.push({ id: op.id, charId: op.charId, state: row.state, bench: !!row.bench, ids });
+      const equipment = isLead && lead.equipment ? lead.equipment : equippedOperator(op, row.state, row.equipment ?? [], db);
+      const ids = isLead ? lead.bondIds : associatedBonds(state, equipment);
+      add(op, row.state, ids, equipment, row, index, isLead);
       if (isLead) includedLead = true;
     }
-    if (lead && !includedLead) {
-      units.push({ id: lead.op.id, charId: lead.op.charId, state: lead.stateKey, bench: false, ids: lead.bondIds });
-    }
+    if (lead && !includedLead)
+      add(lead.op, lead.stateKey, lead.bondIds, lead.equipment ?? [], env.stackPlan?.lead, null, true);
   }
   const board = units.filter(unit => !unit.bench);
   const useLineup = env.bondMode === "lineup";
@@ -107,7 +114,10 @@ export function resolveBonds(db, env, lead) {
       break;
     }
   }
-  return { view, elite, warnings, activeCount: Object.values(view).filter(bond => bond.active).length };
+  const strategy = db.strategies?.find(row => row.id === env.strategy && !(row.unavailableModes ?? []).includes(env.difficulty));
+  const stacks = stackApplied || stackPreview ? calculateStackPlan(view, units, env.stackPlan, strategy) : null;
+  if (stackApplied) for (const [id, levels] of Object.entries(stacks.totals)) Object.assign(view[id], levels);
+  return { view, elite, warnings, stackApplied, stacks, activeCount: Object.values(view).filter(bond => bond.active).length };
 }
 
 function bondState(ctx, id) {

@@ -98,6 +98,7 @@ export function detailPage(db, ui) {
       sourceLink(FORMULAS + "#攻速公式", "攻速公式") + " · " + sourceLink(FRAME_RULE, "帧对齐") + " · " + sourceLink(REGULATION_FRAME_RULE, "规程帧率") + "</p>" +
       tableOf(["窗口", "规则", "基础间隔（秒）", "参与攻速", "未取整帧", "循环帧数", "间隔（秒）", "每秒次数"], timeCells) : "") +
     (ctx.source ? '<p class="sub profile-copy">' + html(ctx.source.name + " · " + ctx.source.description) + " " + sourceLink(ctx.op.source) + "</p>" : "") +
+    (ctx.bonds.stackApplied ? '<p class="sub">当前层数来自盟约叠层快照。 ' + action("查看叠层来源", "tab", "stacks", "small quiet") + "</p>" : "") +
     (bonds.length ? fold("激活判定", tableOf(["盟约", "原始人数", "判定人数", "阈值人数", "永久层", "临时层", "结果", "资料"], bonds), "detail.bonds", true) : "") +
     '</section><section class="card">' + cardTitle("逐段伤害结算", "target") +
     '<p class="sub">先结算攻击倍率，再应用防御、法抗或元素抗性，最后应用伤害修饰。期望列已计入触发概率。 ' +

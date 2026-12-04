@@ -5,6 +5,8 @@ import { drawChart } from "./charts.mjs";
 import { action, cardTitle, checkbox, environmentCards, fold, html, icon, operatorForm, segment } from "./forms.mjs";
 import { singlePage, comparisonPage, rankingPage, equipmentPage, rankControls } from "./results.mjs";
 import { detailPage, dataPage } from "./inspect.mjs";
+import { stackPage, stackSidebar } from "./stacks.mjs";
+import { cleanStackUnit } from "../engine/stack-traits.mjs";
 
 const seasonData = JSON.parse(document.getElementById("season-data").textContent);
 const baseDb = { ...seasonData, operators: [...seasonData.operators, ...(seasonData.customCandidates ?? [])] };
@@ -34,6 +36,7 @@ const headings = {
   compare: ["多干员对比", "使用共享战场条件，或单独设置每名干员的环境。"],
   rank: ["盟约排行榜", "按人数和层数比较赛季预设，筛选已验证的静态输出。"],
   equipment: ["装备对比", "为同一干员比较装备栏配置和相对输出增幅。"],
+  stacks: ["盟约叠层", "按阵容、站位和触发次数计算每名干员提供的层数。"],
   details: ["计算明细", "查看属性修饰、盟约激活、逐段伤害和来源。"],
   data: ["数据状态", "浏览规程序列Ⅰ的资料、覆盖率与计算限制。"],
 };
@@ -93,6 +96,7 @@ function compareSide() {
 
 function sidebarMarkup() {
   if (ui.tab === "compare") return compareSide();
+  if (ui.tab === "stacks") return stackSidebar(db, ui);
   if (ui.tab === "rank") return '<section class="card">' + cardTitle("排序与筛选", "rank") + rankControls(db, ui) +
     "</section>" + environmentCards(db, ui.env, "env");
   return unitCard(ui.config, "config", ui.tab !== "equipment") + environmentCards(db, ui.env, "env", ui.config);
@@ -106,7 +110,7 @@ function drawResults() {
   for (const dispose of plotDisposers) dispose();
   plotDisposers = [];
   const renderers = { single: singlePage, compare: comparisonPage, rank: rankingPage, equipment: equipmentPage,
-    details: detailPage, data: dataPage };
+    details: detailPage, data: dataPage, stacks: stackPage };
   try {
     activeView = renderers[ui.tab](db, ui, importedResults);
     output.innerHTML = activeView.markup;
@@ -130,7 +134,7 @@ function drawLayout() {
   navigation.innerHTML = Object.entries(headings).map(([key, [label]]) => '<button type="button" data-action="tab" data-value="' + key +
     '"' + (ui.tab === key ? ' aria-current="page"' : "") + ">" + icon(key) + html(label) + "</button>").join("");
   const [title, copy] = headings[ui.tab];
-  const mode = ["rank", "data"].includes(ui.tab) ? "" :
+  const mode = ["rank", "data", "stacks"].includes(ui.tab) ? "" :
     segment([["static", "静态理论"], ["timeline", "时间轴估算"]], "env.analysisMode", ui.env.analysisMode);
   const mobileJump = ui.tab === "single" ? action("配置参数", "jump-settings", "", "small mobile-jump", "settings") : "";
   heading.innerHTML = "<div><h1>" + html(title) + "</h1><p>" + html(copy) + "</p></div>" + '<div class="inline-controls">' + mode + mobileJump + "</div>";
@@ -221,8 +225,9 @@ function refreshBondIndicators() {
   if (!root) return;
   const op = db.operators.find(item => item.id === ui.config.operator);
   const state = op.states[ui.config.state];
-  const lead = ["single", "details", "equipment"].includes(ui.tab) ? { op, stateKey: ui.config.state,
-    bondIds: associatedBonds(state, equippedOperator(op, ui.config.state, ui.config.equipment, db)) } : null;
+  const equipment = equippedOperator(op, ui.config.state, ui.config.equipment, db);
+  const lead = ["single", "details", "equipment", "stacks"].includes(ui.tab) ? { op, stateKey: ui.config.state,
+    equipment, bondIds: associatedBonds(state, equipment) } : null;
   const view = resolveBonds(db, ui.env, lead).view;
   for (const node of root.querySelectorAll("[data-bond]")) {
     if (!node.querySelector('[data-path^="env.bonds"]')) continue;
@@ -318,7 +323,13 @@ function doAction(name, value) {
       break;
     case "add-lineup":
       changeArray(path + ".lineup", list => {
-        if (list.length < 26) list.push({ operator: ui.config.operator, state: ui.config.state, bench: false, equipment: [] });
+        if (list.length < 26) list.push({ operator: ui.config.operator, state: ui.config.state, bench: false, equipment: [], ...cleanStackUnit() });
+      });
+      break;
+    case "stack-add":
+      changeArray("env.lineup", list => {
+        if (list.length < 26 && db.operators.some(op => op.id === value))
+          list.push({ operator: value, state: ui.stackView.phase, bench: false, equipment: [], ...cleanStackUnit() });
       });
       break;
     case "remove-lineup": changeArray(path + ".lineup", list => list.splice(Number(item), 1)); break;

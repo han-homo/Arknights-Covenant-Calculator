@@ -2,6 +2,7 @@ import { readFileSync, writeFileSync } from "node:fs";
 import { coverageReport } from "../src/ui/inspect.mjs";
 import { covenantCoverage } from "../src/engine/season.mjs";
 import { COMBAT_FPS } from "../src/engine/rules.mjs";
+import { stackCatalogue } from "../src/engine/stack-traits.mjs";
 import { regulationOperators } from "../src/engine/regulation-output.mjs";
 import { basicProfile, skillProfile } from "../src/engine/profiles.mjs";
 import { calculate } from "../src/engine/timeline.mjs";
@@ -14,6 +15,11 @@ const path = name => new URL("../" + name, import.meta.url);
 const db = JSON.parse(readFileSync(path("data/season.json"), "utf8"));
 const report = coverageReport(db);
 const phases = ["initial", "elite"];
+const stacking = Object.fromEntries(phases.map(phase => {
+  const rows = stackCatalogue(db, phase);
+  return [phase, { slots: rows.length, named: rows.filter(row => row.op.category !== "backup").length,
+    traits: rows.reduce((sum, row) => sum + row.rules.length, 0) }];
+}));
 const groups = ["preset", "slot", "backup", "special"];
 const statusIds = ["verified", "estimate", "unavailable", "healing"];
 const stat = { initial: {}, elite: {} };
@@ -200,6 +206,13 @@ const markdown = [
     op.name, op.tier, op.candidate ? "自选候选" : "固定干员", priorityCheck(op.states.initial.skills), priorityCheck(op.states.elite.skills),
   ])),
   "",
+  "## 干员叠层特质覆盖",
+  "",
+  table(["状态", "具名主槽位", "含原型补位", "可计算特质条目"], phases.map(phase => [phase === "initial" ? "初始" : "精锐",
+    stacking[phase].named, stacking[phase].slots, stacking[phase].traits])),
+  "",
+  "按本赛季结构化特质分别识别层数、上限与赠予。计算条件和待实测边界见 [盟约叠层计算](盟约叠层计算.md)。",
+  "",
   "## 盟约计算覆盖",
   "",
   Object.entries(bondGroups).map(([label, count]) => label + " " + count + " 项").join(" · ") + "。",
@@ -213,7 +226,7 @@ const markdown = [
 writeFileSync(path("docs/覆盖率.md"), markdown, "utf8");
 writeFileSync(path("data/coverage.json"), JSON.stringify({
   schema: 1, season: db.meta.id, collected: db.meta.date, fps: COMBAT_FPS,
-  counts: stat, total: db.operators.length, unique, targets: distinctEnemy, bondGroups, bonds: dataBonds, operators: rows, priorityOperators: priorityRows, expandedOperators: expandedRows, additionalOperators: additionalRows, specialistOperators: specialistRows,
+  counts: stat, stacking, total: db.operators.length, unique, targets: distinctEnemy, bondGroups, bonds: dataBonds, operators: rows, priorityOperators: priorityRows, expandedOperators: expandedRows, additionalOperators: additionalRows, specialistOperators: specialistRows,
 }, null, 2) + "\n", "utf8");
 console.log(JSON.stringify({ operators: db.operators.length, unique, stages: stat, basic: report.normal,
   mappedSkills: report.mappedSkills, totalSkills: report.totalSkills, prioritySkills: skillCount,
