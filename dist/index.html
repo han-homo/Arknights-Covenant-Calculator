@@ -60,6 +60,21 @@ button, summary, select { cursor: pointer; }
 .board-instructions, .board-footer { justify-content: space-between; margin: 10px 0; }
 .board-footer { margin-bottom: 0; }
 .board-editor { display: grid; gap: 9px; border-top: 1px solid var(--line); padding-top: 11px; margin-top: 11px; }
+.board-layers, .board-conversions { display: grid; gap: 7px; }
+.board-layers { margin-top: 12px; }
+.board-layer-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(144px, 1fr)); gap: 6px; }
+.board-layer { display: grid; gap: 3px; padding: 7px 9px; background: var(--inset); border: 1px solid var(--line); border-radius: 7px; }
+.board-layer-top { display: flex; justify-content: space-between; align-items: baseline; gap: 6px; }
+.board-layer-top b { font-size: .85rem; }
+.board-layer-top span, .board-layer small { color: var(--muted); font-size: .72rem; }
+.board-layer strong { color: var(--mint-quiet); font-size: 1rem; font-variant-numeric: tabular-nums; }
+.board-layer-pending { font-size: .72rem; color: var(--warn); }
+.board-convert-status { font-size: .7rem; color: var(--muted); }
+.board-conversions .button.quiet { border-color: var(--line-strong); }
+.board-conversions .button.quiet:hover:not(:disabled) { border-color: var(--mint); }
+.board-conversions .button:disabled { cursor: default; opacity: .78; }
+.stack-board .button.board-danger { color: var(--danger); }
+.stack-board .button.board-danger:hover { border-color: var(--danger); }
 .stack-totals { display: inline-flex; align-items: center; gap: 9px; margin: 0 0 8px; padding: 6px 9px; background: var(--inset); border: 1px solid var(--line); border-radius: 8px; }
 .stack-totals span { color: var(--muted); font-size: .79rem; }
 .stack-totals strong { color: var(--mint-quiet); font-size: clamp(1.05rem, 2.6vw, 1.42rem); font-variant-numeric: tabular-nums; }
@@ -7193,8 +7208,33 @@ function dataPage(db, ui, archive) {
 
 const stackFacingOptions = [["right", "右"], ["down", "下"], ["left", "左"], ["up", "上"]];
 const facingArrows = { right: "→", down: "↓", left: "←", up: "↑" };
-const stackGear = { converter: "chess_item_6_03_e_a", agile: "chess_item_2_10_e_a" };
 const stackCellKey = value => stackPoint(value)?.join(",") ?? "";
+const isStackBoardPlaced = row => !row.bench && !!stackPoint(row.stackPos);
+
+function stackConversionOptions(db) {
+  const bases = db.equipment.filter(item => item.quality === "base" && !item.consumable);
+  const converter = bases.find(item => item.copiesEquipmentBonds);
+  const targets = db.bonds.flatMap(bond => {
+    const gear = bases.find(item => item.grantsBond === bond.id);
+    return gear ? [{ bond, gear }] : [];
+  });
+  return { converter, targets };
+}
+
+function stackConversionPlan(record, equipment, converter, target) {
+  const id = target.bond.id;
+  const owned = associatedBonds(record, equipment);
+  if (owned.has(id)) return { already: record.bonds.includes(id) ? "自带" : "已转职" };
+  const missing = [];
+  if (!equipment.some(item => item.copiesEquipmentBonds)) missing.push(converter);
+  if (!equipment.some(item => item.grantsBond === id)) missing.push(target.gear);
+  if (equipment.length + missing.length <= record.slots) return { loadout: [...equipment, ...missing] };
+  const swapIndex = equipment.findLastIndex(item => item.grantsBond && owned.has(item.grantsBond) &&
+    !record.bonds.includes(item.grantsBond) && item.grantsBond !== id);
+  if (swapIndex >= 0 && missing.length === 1)
+    return { loadout: equipment.with(swapIndex, target.gear), replaces: equipment[swapIndex] };
+  return { unavailable: true };
+}
 
 function stackBoardRow(ui, cell = ui.stackView.boardSelected) {
   if (!cell) return undefined;
@@ -7205,6 +7245,11 @@ function stackBoardAction(db, ui, kind, value) {
   const { stackView: view, env } = ui;
   const selected = stackBoardRow(ui);
   if (kind === "stack-board-new") {
+    view.boardSelected = "";
+    return;
+  }
+  if (kind === "stack-board-reset") {
+    env.lineup = env.lineup.filter(row => !isStackBoardPlaced(row));
     view.boardSelected = "";
     return;
   }
@@ -7240,24 +7285,56 @@ function stackBoardAction(db, ui, kind, value) {
     return;
   }
   if (!selected) return;
-  if (kind === "stack-board-reserve") {
+  if (kind === "stack-board-remove") {
+    env.lineup.splice(env.lineup.indexOf(selected), 1);
+    view.boardSelected = "";
+  } else if (kind === "stack-board-reserve") {
     selected.bench = true;
     selected.stackPos = "";
     view.boardSelected = "";
-  } else if (kind === "stack-board-agile") {
+  } else if (kind === "stack-board-convert") {
     const op = db.operators.find(row => row.id === selected.operator);
+    const { converter, targets } = stackConversionOptions(db);
+    const target = targets.find(({ bond }) => bond.id === value);
+    if (!converter || !target) return;
     const equip = equippedOperator(op, selected.state, selected.equipment, db);
-    const needs = [
-      ...(!equip.some(item => item.copiesEquipmentBonds) ? [stackGear.converter] : []),
-      ...(!equip.some(item => item.grantsBond === "skillfulShip") ? [stackGear.agile] : []),
-    ];
-    if (equip.length + needs.length > op.states[selected.state].slots)
-      return "灵巧转职需要变形同构体和灵巧涡轮手套，请先腾出装备栏";
-    selected.equipment = [...equip.map(item => item.id), ...needs];
+    const plan = stackConversionPlan(op.states[selected.state], equip, converter, target);
+    if (plan.unavailable) return target.bond.name + "转职需要" + converter.name + "和" + target.gear.name + "，请先腾出装备栏";
+    if (plan.loadout) selected.equipment = plan.loadout.map(item => item.id);
   }
 }
 
-function stackBoard(db, ui, units, maximumText) {
+function stackBoardConversions(db, selected) {
+  const { converter, targets } = stackConversionOptions(db);
+  if (!converter || selected.record.slots < 2 || !targets.length) return "";
+  return '<div class="board-conversions"><h3>快速转职</h3><div class="board-actions" role="group" aria-label="快速转职">' +
+    targets.map(target => {
+      const { bond, gear } = target;
+      const plan = stackConversionPlan(selected.record, selected.equipment, converter, target);
+      const title = plan.already ?? (converter.name + " ＋ " + gear.name +
+        (plan.replaces ? "，替换" + plan.replaces.name : plan.unavailable ? "，需要空余装备栏" : ""));
+      return '<button type="button" class="button small ' + (plan.already === "已转职" ? "accent" : "quiet") +
+        '" data-action="stack-board-convert" data-value="' + html(bond.id) + '" title="' + html(title) +
+        '" aria-label="' + html(bond.name + "转职" + (plan.already ? "，" + plan.already : "")) + '"' +
+        (plan.already ? " disabled" : "") + ">" + html(bond.name) +
+        (plan.already ? '<span class="board-convert-status">' + plan.already + "</span>" : "") + "</button>";
+    }).join("") +
+    '</div><p class="sub">自动配齐变形同构体和对应配件。空栏可追加转职，满栏时可切换最后一件转职配件。</p></div>';
+}
+
+function stackBoardLayers(gains) {
+  const signed = value => value > 0 ? "+" + num(value) : num(value);
+  const cards = gains.map(({ bond, current, maximum, settled, uncertain }) =>
+    '<div class="board-layer" data-board-bond="' + html(bond.id) + '"><div class="board-layer-top"><b>' + html(bond.name) +
+    '</b><span>上限 <strong data-board-gain="maximum">' + signed(maximum) + '</strong></span></div>' +
+    (uncertain ? '<span class="board-layer-pending">上限待定</span>' : "") +
+    '<small>按输入 <span data-board-gain="current">' + signed(current) + '</span> · 结算 <span data-board-gain="settled">' +
+    num(settled) + '</span></small></div>').join("");
+  return '<div class="board-layers"><h3>本轮各盟约新增层数</h3>' +
+    (gains.length ? '<div class="board-layer-grid">' + cards + "</div>" : '<p class="sub">本轮暂无盟约新增层数。</p>') + "</div>";
+}
+
+function stackBoard(db, ui, units, maximumText, gains) {
   const { env, stackView: view } = ui;
   const placed = new Map(units.filter(unit => unit.point && unit.index != null).map(unit => [unit.point.join(","), unit]));
   const selected = placed.get(view.boardSelected);
@@ -7291,21 +7368,24 @@ function stackBoard(db, ui, units, maximumText) {
       '</strong><span class="small-muted">' + html(bondNames.join(" · ")) + "</span></div>" +
       '<div class="fields two">' + selectField("所选干员朝向", path + ".stackFacing", selected.input.stackFacing, stackFacingOptions) +
       selectField("所选干员状态", path + ".state", selected.state, [["initial", "初始"], ["elite", "精锐"]]) + "</div>" +
-      gearFields(db, path + ".equipment", selected.input.equipment ?? [], selected.record.slots) +
       '<div class="board-actions">' +
-      (selected.record.slots >= 2 && !selected.record.bonds.includes("skillfulShip") ?
-        action("装备灵巧转职组合", "stack-board-agile", "", "small accent", "equipment") : "") +
-      action("移到整备区", "stack-board-reserve", "", "small quiet") + "</div></div>";
+      action("移到整备区", "stack-board-reserve", "", "small quiet") +
+      action("移除干员", "stack-board-remove", "", "small quiet board-danger", "x") + "</div>" +
+      stackBoardConversions(db, selected) +
+      gearFields(db, path + ".equipment", selected.input.equipment ?? [], selected.record.slots) + "</div>";
   }
   return '<section class="card stack-board">' + header + palette +
     '<div class="board-instructions"><p class="sub">' +
     (selected ? "点击空格移动，点击另一名干员交换，双方保留朝向。亮框标出所选干员的正前方。" :
       "点击空格放置，可重复放置同名干员。点击已放置的干员可修改朝向和装备。") +
-    '</p>' + (selected ? action("返回放置", "stack-board-new", "", "small quiet", "plus") : "") + '</div>' +
+    '</p><div class="board-actions">' +
+    (selected ? action("返回放置", "stack-board-new", "", "small quiet", "plus") : "") +
+    (env.lineup.some(isStackBoardPlaced) ? action("重置棋盘", "stack-board-reset", "", "small quiet board-danger") : "") +
+    '</div></div>' +
     '<div class="board-grid" role="group" aria-label="叠层站位格">' + tiles + "</div>" +
     '<div class="board-footer">' + checkbox("仅按棋盘和整备区结算阵容", "env.stackPlan.boardOnly", env.stackPlan.boardOnly) +
     '<span class="small-muted">' + placed.size + " 在场 · " + reserve.length + " 整备 · " + eligible.length + " 未放置</span></div>" +
-    editor + "</section>";
+    stackBoardLayers(gains) + editor + "</section>";
 }
 
 
@@ -7396,12 +7476,19 @@ function stackPage(db, ui) {
   const { stacks, stackCurrent, stackMaximum } = result;
   const selected = row => !view.bond || row.bond === view.bond || row.bond === "";
   const name = id => result.view[id]?.name ?? (id ? id : "适用范围");
-  const summary = Object.values(result.view).filter(b => b.stackable && (!view.bond || b.id === view.bond))
+  const stackable = Object.values(result.view).filter(bond => bond.stackable);
+  const summary = stackable.filter(b => !view.bond || b.id === view.bond)
     .filter(b => view.bond || b.active || b.count || stackMaximum.rows.some(row => row.bond === b.id) || env.bonds[b.id]);
   const rows = stacks.rows.filter(selected);
   const sum = snapshot => Object.values(snapshot.gains).reduce((total, gain) => total + gain, 0);
   const maximumText = id => stackSigned(stackMaximum.gains[id] ?? 0) + (stackMaximum.uncertain.has(id) ? " · 上限待定" : "");
   const maximumTotal = stackSigned(sum(stackMaximum)) + (stackMaximum.uncertain.size ? " · 上限待定" : "");
+  const boardGains = stackable.map(bond => {
+    const { id } = bond;
+    const end = stacks.totals[id];
+    return { bond, current: stackCurrent.gains[id] ?? 0, maximum: stackMaximum.gains[id] ?? 0,
+      settled: end.permanent + end.temporary, uncertain: stackMaximum.uncertain.has(id) };
+  }).filter(row => row.current || row.maximum || row.uncertain);
   const headline = '<div class="stack-totals"><span>按输入新增合计</span><strong data-stack-total="current">' +
     stackSigned(sum(stackCurrent)) + "</strong></div>" +
     '<p class="sub">合计为各盟约新增层数之和，含本轮新增临时层。转化和清除不重复计入。留空自动推算时，上限需有足够的战斗触发次数。随机策略上限取合计最高的可出现结果。</p>';
@@ -7433,7 +7520,7 @@ function stackPage(db, ui) {
     selectField("特质索引状态", "stackView.phase", view.phase, [["initial", "初始"], ["elite", "精锐"]]) +
     inputField("搜索干员或特质", "stackView.query", view.query, { type: "text", maxlength: 60, placeholder: "例如 Mon3tr 或上限" }) + "</div>";
   const warnings = [...new Set([...result.warnings, ...stacks.warnings, ...stackMaximum.warnings])];
-  const markup = stackBoard(db, ui, stacks.units, maximumTotal) +
+  const markup = stackBoard(db, ui, stacks.units, maximumTotal, boardGains) +
     '<section class="card">' + cardTitle("结算后的盟约层数", "equipment") + headline + filter +
     (warnings.length ? '<p class="notice">' + html(warnings.join(" · ")) + "</p>" : "") +
     stackTable(["盟约", "判定人数", "激活", "基准固定", "基准临时", "按输入新增", "本轮最多新增", "固定变化", "临时变化", "结算总层数"],
@@ -7795,14 +7882,21 @@ function doAction(name, value) {
     case "stack-board-tile":
     case "stack-board-new":
     case "stack-board-reserve":
-    case "stack-board-agile": {
+    case "stack-board-remove":
+    case "stack-board-reset":
+    case "stack-board-convert": {
+      if (name === "stack-board-reset" && !window.confirm("清空所有已放置干员（包括棋盘外坐标）？整备区、未放置干员和基准层数会保留。")) break;
+      const previousCell = ui.stackView.boardSelected;
       const message = stackBoardAction(db, ui, name, value);
       if (message) { toast(message); break; }
       persistUI(ui);
       drawLayout();
-      if (name === "stack-board-tile")
+      const focusCell = name === "stack-board-tile" ? value :
+        (name === "stack-board-remove" || name === "stack-board-reserve") ? previousCell : "";
+      if (focusCell)
         Array.from(document.querySelectorAll('[data-action="stack-board-tile"]'))
-          .find(tile => tile.dataset.value === value)?.focus({ preventScroll: true });
+          .find(tile => tile.dataset.value === focusCell)?.focus({ preventScroll: true });
+      if (name === "stack-board-reset") document.querySelector('[data-path="stackView.boardOperator"]')?.focus({ preventScroll: true });
       break;
     }
     case "remove-lineup": changeArray(path + ".lineup", list => list.splice(Number(item), 1)); break;

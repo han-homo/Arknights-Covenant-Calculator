@@ -5,6 +5,7 @@ import { associatedBonds, resolveBonds } from "../src/engine/season.mjs";
 import { stackCatalogue } from "../src/engine/stack-traits.mjs";
 import { calculate } from "../src/engine/timeline.mjs";
 import { cleanUI, defaultState } from "../src/ui/state.mjs";
+import { stackBoardAction } from "../src/ui/stack-board.mjs";
 
 const data = JSON.parse(readFileSync(new URL("../data/season.json", import.meta.url), "utf8"));
 const db = { ...data, operators: [...data.operators, ...data.customCandidates] };
@@ -242,4 +243,54 @@ test("Intensive Care best case respects one random recipient per tier", () => {
   assert.deepEqual(best.map(row => row.bond), ["arcaneShip", "preciShip"]);
   assert.ok(best.every(row => row.uses === 1 && row.receiverKey === 1));
   assert.equal(result.stackMaximum.uncertain.size, 0);
+});
+
+test("each season shortcut equips an actual converter and accessory", () => {
+  const supported = new Set(db.equipment.flatMap(item => item.grantsBond ? [item.grantsBond] : []));
+  assert.equal(supported.size, 18);
+  for (const id of supported) {
+    const op = db.operators.find(row => row.states.initial.slots === 2 && !row.states.initial.bonds.includes(id));
+    const row = unit(op.name, "0,0", {}, "initial", "right", { operator: op.id, equipment: [] });
+    const ui = defaultState();
+    ui.env.lineup = [row];
+    ui.stackView.boardSelected = "0,0";
+    stackBoardAction(db, ui, "stack-board-convert", id);
+    const equipment = row.equipment.map(gear => db.equipment.find(item => item.id === gear));
+    assert.equal(equipment.length, 2, id);
+    assert.ok(equipment[0].copiesEquipmentBonds, id);
+    assert.equal(equipment[1].quality, "base", id);
+    assert.ok(associatedBonds(op.states.initial, equipment).has(id), id);
+  }
+});
+
+test("quick conversion preserves an equipped advanced accessory and can switch a full conversion pair", () => {
+  const row = unit("霍尔海雅", "0,0", {}, "elite", "right", { equipment: ["chess_item_2_10_e_b"] });
+  const ui = defaultState();
+  ui.env.lineup = [row];
+  ui.stackView.boardSelected = "0,0";
+  stackBoardAction(db, ui, "stack-board-convert", "skillfulShip");
+  assert.deepEqual(row.equipment, ["chess_item_2_10_e_b", "chess_item_6_03_e_a"]);
+  stackBoardAction(db, ui, "stack-board-convert", "victoriaShip");
+  assert.deepEqual(row.equipment, ["chess_item_1_01_e_a", "chess_item_6_03_e_a"]);
+  stackBoardAction(db, ui, "stack-board-convert", "arcaneShip");
+  assert.deepEqual(row.equipment, ["chess_item_1_01_e_a", "chess_item_6_03_e_a"]);
+  row.equipment = ["chess_item_2_10_e_b", "chess_item_3_02_e_b"];
+  assert.match(stackBoardAction(db, ui, "stack-board-convert", "victoriaShip"), /请先腾出装备栏/);
+  assert.deepEqual(row.equipment, ["chess_item_2_10_e_b", "chess_item_3_02_e_b"]);
+});
+
+test("remove targets one copy and reset only clears positioned field units", () => {
+  const first = unit("空弦", "0,0");
+  const second = unit("空弦", "1,0");
+  const reserve = unit("霍尔海雅", "2,0", {}, "elite", "right", { bench: true });
+  const draft = unit("华法琳");
+  const ui = defaultState();
+  ui.env.lineup = [first, second, reserve, draft];
+  ui.stackView.boardSelected = "1,0";
+  stackBoardAction(db, ui, "stack-board-remove");
+  assert.deepEqual(ui.env.lineup, [first, reserve, draft]);
+  assert.equal(ui.stackView.boardSelected, "");
+  stackBoardAction(db, ui, "stack-board-reset");
+  assert.deepEqual(ui.env.lineup, [reserve, draft]);
+  assert.equal(ui.env.bonds.preciShip.permanent, 75);
 });

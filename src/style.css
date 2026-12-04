@@ -50,6 +50,21 @@ button, summary, select { cursor: pointer; }
 .board-instructions, .board-footer { justify-content: space-between; margin: 10px 0; }
 .board-footer { margin-bottom: 0; }
 .board-editor { display: grid; gap: 9px; border-top: 1px solid var(--line); padding-top: 11px; margin-top: 11px; }
+.board-layers, .board-conversions { display: grid; gap: 7px; }
+.board-layers { margin-top: 12px; }
+.board-layer-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(144px, 1fr)); gap: 6px; }
+.board-layer { display: grid; gap: 3px; padding: 7px 9px; background: var(--inset); border: 1px solid var(--line); border-radius: 7px; }
+.board-layer-top { display: flex; justify-content: space-between; align-items: baseline; gap: 6px; }
+.board-layer-top b { font-size: .85rem; }
+.board-layer-top span, .board-layer small { color: var(--muted); font-size: .72rem; }
+.board-layer strong { color: var(--mint-quiet); font-size: 1rem; font-variant-numeric: tabular-nums; }
+.board-layer-pending { font-size: .72rem; color: var(--warn); }
+.board-convert-status { font-size: .7rem; color: var(--muted); }
+.board-conversions .button.quiet { border-color: var(--line-strong); }
+.board-conversions .button.quiet:hover:not(:disabled) { border-color: var(--mint); }
+.board-conversions .button:disabled { cursor: default; opacity: .78; }
+.stack-board .button.board-danger { color: var(--danger); }
+.stack-board .button.board-danger:hover { border-color: var(--danger); }
 .stack-totals { display: inline-flex; align-items: center; gap: 9px; margin: 0 0 8px; padding: 6px 9px; background: var(--inset); border: 1px solid var(--line); border-radius: 8px; }
 .stack-totals span { color: var(--muted); font-size: .79rem; }
 .stack-totals strong { color: var(--mint-quiet); font-size: clamp(1.05rem, 2.6vw, 1.42rem); font-variant-numeric: tabular-nums; }

@@ -1,11 +1,36 @@
 import { associatedBonds, equippedOperator } from "../engine/season.mjs";
 import { cleanStackUnit, stackPoint } from "../engine/stack-traits.mjs";
-import { action, cardTitle, checkbox, gearFields, html, operatorOptions, selectField } from "./forms.mjs";
+import { action, cardTitle, checkbox, gearFields, html, num, operatorOptions, selectField } from "./forms.mjs";
 
 export const stackFacingOptions = [["right", "右"], ["down", "下"], ["left", "左"], ["up", "上"]];
 const facingArrows = { right: "→", down: "↓", left: "←", up: "↑" };
-const stackGear = { converter: "chess_item_6_03_e_a", agile: "chess_item_2_10_e_a" };
 const stackCellKey = value => stackPoint(value)?.join(",") ?? "";
+const isStackBoardPlaced = row => !row.bench && !!stackPoint(row.stackPos);
+
+function stackConversionOptions(db) {
+  const bases = db.equipment.filter(item => item.quality === "base" && !item.consumable);
+  const converter = bases.find(item => item.copiesEquipmentBonds);
+  const targets = db.bonds.flatMap(bond => {
+    const gear = bases.find(item => item.grantsBond === bond.id);
+    return gear ? [{ bond, gear }] : [];
+  });
+  return { converter, targets };
+}
+
+function stackConversionPlan(record, equipment, converter, target) {
+  const id = target.bond.id;
+  const owned = associatedBonds(record, equipment);
+  if (owned.has(id)) return { already: record.bonds.includes(id) ? "自带" : "已转职" };
+  const missing = [];
+  if (!equipment.some(item => item.copiesEquipmentBonds)) missing.push(converter);
+  if (!equipment.some(item => item.grantsBond === id)) missing.push(target.gear);
+  if (equipment.length + missing.length <= record.slots) return { loadout: [...equipment, ...missing] };
+  const swapIndex = equipment.findLastIndex(item => item.grantsBond && owned.has(item.grantsBond) &&
+    !record.bonds.includes(item.grantsBond) && item.grantsBond !== id);
+  if (swapIndex >= 0 && missing.length === 1)
+    return { loadout: equipment.with(swapIndex, target.gear), replaces: equipment[swapIndex] };
+  return { unavailable: true };
+}
 
 function stackBoardRow(ui, cell = ui.stackView.boardSelected) {
   if (!cell) return undefined;
@@ -16,6 +41,11 @@ export function stackBoardAction(db, ui, kind, value) {
   const { stackView: view, env } = ui;
   const selected = stackBoardRow(ui);
   if (kind === "stack-board-new") {
+    view.boardSelected = "";
+    return;
+  }
+  if (kind === "stack-board-reset") {
+    env.lineup = env.lineup.filter(row => !isStackBoardPlaced(row));
     view.boardSelected = "";
     return;
   }
@@ -51,24 +81,56 @@ export function stackBoardAction(db, ui, kind, value) {
     return;
   }
   if (!selected) return;
-  if (kind === "stack-board-reserve") {
+  if (kind === "stack-board-remove") {
+    env.lineup.splice(env.lineup.indexOf(selected), 1);
+    view.boardSelected = "";
+  } else if (kind === "stack-board-reserve") {
     selected.bench = true;
     selected.stackPos = "";
     view.boardSelected = "";
-  } else if (kind === "stack-board-agile") {
+  } else if (kind === "stack-board-convert") {
     const op = db.operators.find(row => row.id === selected.operator);
+    const { converter, targets } = stackConversionOptions(db);
+    const target = targets.find(({ bond }) => bond.id === value);
+    if (!converter || !target) return;
     const equip = equippedOperator(op, selected.state, selected.equipment, db);
-    const needs = [
-      ...(!equip.some(item => item.copiesEquipmentBonds) ? [stackGear.converter] : []),
-      ...(!equip.some(item => item.grantsBond === "skillfulShip") ? [stackGear.agile] : []),
-    ];
-    if (equip.length + needs.length > op.states[selected.state].slots)
-      return "灵巧转职需要变形同构体和灵巧涡轮手套，请先腾出装备栏";
-    selected.equipment = [...equip.map(item => item.id), ...needs];
+    const plan = stackConversionPlan(op.states[selected.state], equip, converter, target);
+    if (plan.unavailable) return target.bond.name + "转职需要" + converter.name + "和" + target.gear.name + "，请先腾出装备栏";
+    if (plan.loadout) selected.equipment = plan.loadout.map(item => item.id);
   }
 }
 
-export function stackBoard(db, ui, units, maximumText) {
+function stackBoardConversions(db, selected) {
+  const { converter, targets } = stackConversionOptions(db);
+  if (!converter || selected.record.slots < 2 || !targets.length) return "";
+  return '<div class="board-conversions"><h3>快速转职</h3><div class="board-actions" role="group" aria-label="快速转职">' +
+    targets.map(target => {
+      const { bond, gear } = target;
+      const plan = stackConversionPlan(selected.record, selected.equipment, converter, target);
+      const title = plan.already ?? (converter.name + " ＋ " + gear.name +
+        (plan.replaces ? "，替换" + plan.replaces.name : plan.unavailable ? "，需要空余装备栏" : ""));
+      return '<button type="button" class="button small ' + (plan.already === "已转职" ? "accent" : "quiet") +
+        '" data-action="stack-board-convert" data-value="' + html(bond.id) + '" title="' + html(title) +
+        '" aria-label="' + html(bond.name + "转职" + (plan.already ? "，" + plan.already : "")) + '"' +
+        (plan.already ? " disabled" : "") + ">" + html(bond.name) +
+        (plan.already ? '<span class="board-convert-status">' + plan.already + "</span>" : "") + "</button>";
+    }).join("") +
+    '</div><p class="sub">自动配齐变形同构体和对应配件。空栏可追加转职，满栏时可切换最后一件转职配件。</p></div>';
+}
+
+function stackBoardLayers(gains) {
+  const signed = value => value > 0 ? "+" + num(value) : num(value);
+  const cards = gains.map(({ bond, current, maximum, settled, uncertain }) =>
+    '<div class="board-layer" data-board-bond="' + html(bond.id) + '"><div class="board-layer-top"><b>' + html(bond.name) +
+    '</b><span>上限 <strong data-board-gain="maximum">' + signed(maximum) + '</strong></span></div>' +
+    (uncertain ? '<span class="board-layer-pending">上限待定</span>' : "") +
+    '<small>按输入 <span data-board-gain="current">' + signed(current) + '</span> · 结算 <span data-board-gain="settled">' +
+    num(settled) + '</span></small></div>').join("");
+  return '<div class="board-layers"><h3>本轮各盟约新增层数</h3>' +
+    (gains.length ? '<div class="board-layer-grid">' + cards + "</div>" : '<p class="sub">本轮暂无盟约新增层数。</p>') + "</div>";
+}
+
+export function stackBoard(db, ui, units, maximumText, gains) {
   const { env, stackView: view } = ui;
   const placed = new Map(units.filter(unit => unit.point && unit.index != null).map(unit => [unit.point.join(","), unit]));
   const selected = placed.get(view.boardSelected);
@@ -102,19 +164,22 @@ export function stackBoard(db, ui, units, maximumText) {
       '</strong><span class="small-muted">' + html(bondNames.join(" · ")) + "</span></div>" +
       '<div class="fields two">' + selectField("所选干员朝向", path + ".stackFacing", selected.input.stackFacing, stackFacingOptions) +
       selectField("所选干员状态", path + ".state", selected.state, [["initial", "初始"], ["elite", "精锐"]]) + "</div>" +
-      gearFields(db, path + ".equipment", selected.input.equipment ?? [], selected.record.slots) +
       '<div class="board-actions">' +
-      (selected.record.slots >= 2 && !selected.record.bonds.includes("skillfulShip") ?
-        action("装备灵巧转职组合", "stack-board-agile", "", "small accent", "equipment") : "") +
-      action("移到整备区", "stack-board-reserve", "", "small quiet") + "</div></div>";
+      action("移到整备区", "stack-board-reserve", "", "small quiet") +
+      action("移除干员", "stack-board-remove", "", "small quiet board-danger", "x") + "</div>" +
+      stackBoardConversions(db, selected) +
+      gearFields(db, path + ".equipment", selected.input.equipment ?? [], selected.record.slots) + "</div>";
   }
   return '<section class="card stack-board">' + header + palette +
     '<div class="board-instructions"><p class="sub">' +
     (selected ? "点击空格移动，点击另一名干员交换，双方保留朝向。亮框标出所选干员的正前方。" :
       "点击空格放置，可重复放置同名干员。点击已放置的干员可修改朝向和装备。") +
-    '</p>' + (selected ? action("返回放置", "stack-board-new", "", "small quiet", "plus") : "") + '</div>' +
+    '</p><div class="board-actions">' +
+    (selected ? action("返回放置", "stack-board-new", "", "small quiet", "plus") : "") +
+    (env.lineup.some(isStackBoardPlaced) ? action("重置棋盘", "stack-board-reset", "", "small quiet board-danger") : "") +
+    '</div></div>' +
     '<div class="board-grid" role="group" aria-label="叠层站位格">' + tiles + "</div>" +
     '<div class="board-footer">' + checkbox("仅按棋盘和整备区结算阵容", "env.stackPlan.boardOnly", env.stackPlan.boardOnly) +
     '<span class="small-muted">' + placed.size + " 在场 · " + reserve.length + " 整备 · " + eligible.length + " 未放置</span></div>" +
-    editor + "</section>";
+    stackBoardLayers(gains) + editor + "</section>";
 }

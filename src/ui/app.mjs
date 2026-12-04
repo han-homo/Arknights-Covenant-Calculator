@@ -339,14 +339,21 @@ function doAction(name, value) {
     case "stack-board-tile":
     case "stack-board-new":
     case "stack-board-reserve":
-    case "stack-board-agile": {
+    case "stack-board-remove":
+    case "stack-board-reset":
+    case "stack-board-convert": {
+      if (name === "stack-board-reset" && !window.confirm("清空所有已放置干员（包括棋盘外坐标）？整备区、未放置干员和基准层数会保留。")) break;
+      const previousCell = ui.stackView.boardSelected;
       const message = stackBoardAction(db, ui, name, value);
       if (message) { toast(message); break; }
       persistUI(ui);
       drawLayout();
-      if (name === "stack-board-tile")
+      const focusCell = name === "stack-board-tile" ? value :
+        (name === "stack-board-remove" || name === "stack-board-reserve") ? previousCell : "";
+      if (focusCell)
         Array.from(document.querySelectorAll('[data-action="stack-board-tile"]'))
-          .find(tile => tile.dataset.value === value)?.focus({ preventScroll: true });
+          .find(tile => tile.dataset.value === focusCell)?.focus({ preventScroll: true });
+      if (name === "stack-board-reset") document.querySelector('[data-path="stackView.boardOperator"]')?.focus({ preventScroll: true });
       break;
     }
     case "remove-lineup": changeArray(path + ".lineup", list => list.splice(Number(item), 1)); break;

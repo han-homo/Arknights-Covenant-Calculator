@@ -85,12 +85,19 @@ export function stackPage(db, ui) {
   const { stacks, stackCurrent, stackMaximum } = result;
   const selected = row => !view.bond || row.bond === view.bond || row.bond === "";
   const name = id => result.view[id]?.name ?? (id ? id : "适用范围");
-  const summary = Object.values(result.view).filter(b => b.stackable && (!view.bond || b.id === view.bond))
+  const stackable = Object.values(result.view).filter(bond => bond.stackable);
+  const summary = stackable.filter(b => !view.bond || b.id === view.bond)
     .filter(b => view.bond || b.active || b.count || stackMaximum.rows.some(row => row.bond === b.id) || env.bonds[b.id]);
   const rows = stacks.rows.filter(selected);
   const sum = snapshot => Object.values(snapshot.gains).reduce((total, gain) => total + gain, 0);
   const maximumText = id => stackSigned(stackMaximum.gains[id] ?? 0) + (stackMaximum.uncertain.has(id) ? " · 上限待定" : "");
   const maximumTotal = stackSigned(sum(stackMaximum)) + (stackMaximum.uncertain.size ? " · 上限待定" : "");
+  const boardGains = stackable.map(bond => {
+    const { id } = bond;
+    const end = stacks.totals[id];
+    return { bond, current: stackCurrent.gains[id] ?? 0, maximum: stackMaximum.gains[id] ?? 0,
+      settled: end.permanent + end.temporary, uncertain: stackMaximum.uncertain.has(id) };
+  }).filter(row => row.current || row.maximum || row.uncertain);
   const headline = '<div class="stack-totals"><span>按输入新增合计</span><strong data-stack-total="current">' +
     stackSigned(sum(stackCurrent)) + "</strong></div>" +
     '<p class="sub">合计为各盟约新增层数之和，含本轮新增临时层。转化和清除不重复计入。留空自动推算时，上限需有足够的战斗触发次数。随机策略上限取合计最高的可出现结果。</p>';
@@ -122,7 +129,7 @@ export function stackPage(db, ui) {
     selectField("特质索引状态", "stackView.phase", view.phase, [["initial", "初始"], ["elite", "精锐"]]) +
     inputField("搜索干员或特质", "stackView.query", view.query, { type: "text", maxlength: 60, placeholder: "例如 Mon3tr 或上限" }) + "</div>";
   const warnings = [...new Set([...result.warnings, ...stacks.warnings, ...stackMaximum.warnings])];
-  const markup = stackBoard(db, ui, stacks.units, maximumTotal) +
+  const markup = stackBoard(db, ui, stacks.units, maximumTotal, boardGains) +
     '<section class="card">' + cardTitle("结算后的盟约层数", "equipment") + headline + filter +
     (warnings.length ? '<p class="notice">' + html(warnings.join(" · ")) + "</p>" : "") +
     stackTable(["盟约", "判定人数", "激活", "基准固定", "基准临时", "按输入新增", "本轮最多新增", "固定变化", "临时变化", "结算总层数"],

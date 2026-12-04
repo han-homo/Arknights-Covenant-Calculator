@@ -531,6 +531,8 @@ try {
   const stackCell = (bond, column) => client.evaluate(
     '[...document.querySelectorAll("#output table tbody tr")].find(row=>row.cells[0].textContent===' +
     JSON.stringify(bond) + ")?.cells[" + column + "]?.textContent");
+  const convert = id => '[data-action="stack-board-convert"][data-value="' + id + '"]';
+  const boardGain = (id, metric = "maximum") => readText('[data-board-bond="' + id + '"] [data-board-gain="' + metric + '"]');
   assert.equal(await client.evaluate('document.querySelectorAll(".board-tile").length'), 35);
   await field("stackView.boardPhase", "elite");
   await field("stackView.boardOperator", "char_332_archet");
@@ -557,10 +559,21 @@ try {
   assert.match(await readText(tile("0,1")), /空弦/);
   assert.match(await readText(tile("0,0")), /←/);
   assert.match(await readText(tile("0,1")), /→/);
-  await click('[data-action="stack-board-agile"]');
+  assert.equal(await client.evaluate('document.querySelectorAll("[data-action=stack-board-convert]").length'), 18);
+  assert.equal(await client.evaluate(query(convert("preciShip")) + ".disabled"), true);
+  await click(convert("skillfulShip"));
   assert.ok((await readText(".board-editor")).includes("奥术 · 精准 · 灵巧"));
   assert.equal(await stackCell("灵巧", 1), "2");
   assert.equal(await stackCell("灵巧", 6), "+36"); // +30 from battle, +6 from the facing Archetto.
+  assert.equal(await boardGain("skillfulShip"), "+36");
+  assert.equal(await boardGain("skillfulShip", "current"), "+6");
+  await click(convert("victoriaShip"));
+  assert.ok((await readText(".board-editor")).includes("奥术 · 精准 · 维多利亚"));
+  assert.equal(await client.evaluate('!!document.querySelector("[data-board-bond=skillfulShip]")'), false);
+  await click(convert("skillfulShip"));
+  await field("stackView.bond", "arcaneShip");
+  assert.equal(await boardGain("skillfulShip"), "+36");
+  await field("stackView.bond", "");
   await click('[data-action="stack-board-new"]');
   await place("1,0");
   await place("2,0");
@@ -570,11 +583,15 @@ try {
   const limit = "env.lineup." + heyakIndex + ".stackLimits.casts";
   await field(limit, 2);
   await poll(async () => (await stackCell("灵巧", 6)) === "+20", "shared activation count budget");
+  assert.equal(await boardGain("skillfulShip"), "+20");
   assert.equal(await readText('[data-stack-total="maximum"]'), "+52");
+  await field("env.lineup." + heyakIndex + ".stackEvents.casts", 1);
+  await poll(async () => (await boardGain("skillfulShip", "current")) === "+10", "board current gains");
   await field(limit, "");
   await poll(async () => (await stackCell("灵巧", 6)) === "+30", "clear budget for automatic cap");
   await field("env.stackPlan.basis", "maximum");
   assert.equal(await stackCell("灵巧", 9), "30");
+  assert.equal(await boardGain("skillfulShip", "settled"), "30");
   await capture("stack-board.png");
   await client.call("Page.reload");
   await poll(async () => (await stackCell("灵巧", 9)) === "30", "persist board gear, positions and max snapshot");
@@ -586,6 +603,35 @@ try {
   assert.ok(await client.evaluate("document.documentElement.scrollWidth <= window.innerWidth + 1"));
   assert.ok(await client.evaluate(query(".stack-board") + '.getBoundingClientRect().top < ' + query(".side") + ".getBoundingClientRect().top"));
   await capture("stack-board-mobile.png");
+  await client.evaluate(query(".board-conversions") + '.scrollIntoView({block:"center"})');
+  await capture("stack-board-controls-mobile.png");
+  await click('[data-action="stack-board-remove"]');
+  assert.equal(await client.evaluate(query(tile("2,0")) + '.classList.contains("occupied")'), false);
+  assert.equal(await boardGain("preciShip"), "+36");
+  await place("0,1");
+  await click('[data-action="stack-board-reserve"]');
+  const resetAction = '[data-action="stack-board-reset"]';
+  let resetDialog;
+  client.on("Page.javascriptDialogOpening", entry => { resetDialog = entry; });
+  async function replyToBoardReset(accept) {
+    resetDialog = null;
+    const pending = click(resetAction);
+    await poll(() => resetDialog, "board reset confirmation");
+    assert.equal(resetDialog.type, "confirm");
+    await client.call("Page.handleJavaScriptDialog", { accept });
+    await pending;
+  }
+  const stationed = () => client.evaluate('document.querySelectorAll(".board-tile.occupied").length');
+  await replyToBoardReset(false);
+  assert.equal(await stationed(), 3);
+  await replyToBoardReset(true);
+  assert.equal(await stationed(), 0);
+  assert.match(await readText(".board-footer"), /1 整备/);
+  assert.equal(await valueOf('[data-path="env.bonds.kjeragShip.permanent"]'), "5");
+  await client.call("Page.reload");
+  await poll(async () => (await readText(".board-footer")).includes("1 整备"), "board reset persistence");
+  assert.equal(await stationed(), 0);
+  console.log("PASS per-covenant board gains, all conversion buttons, remove, and reset preserving bench and baselines");
   await route("single");
   await click('[data-set="graph"][data-value="bondDps"]');
   assert.ok(await client.evaluate("document.documentElement.scrollWidth <= window.innerWidth + 1"));
